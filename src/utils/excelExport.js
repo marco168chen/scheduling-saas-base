@@ -188,35 +188,34 @@ export function exportScheduleToExcel(
   rowIdx++
 
   // 清潔欄位標頭：第1列 區域名稱 + 日期數字
-  const cleanNumRow = ['清掃區域 / 項目', '']
+  const cleanNumRow = ['清掃區域 / 項目']
   markStyle(rowIdx, 0, s.cleanHead)
-  markStyle(rowIdx, 1, s.cleanHead)
   days.forEach((date, i) => {
     cleanNumRow.push(date.getDate())
-    markStyle(rowIdx, 2 + i, dayNumStyle(date, true))
+    markStyle(rowIdx, 1 + i, dayNumStyle(date, true))
   })
   aoa.push(cleanNumRow)
   rowIdx++
 
   // 清潔欄位標頭：第2列 星期名稱
-  const cleanWkRow = ['', '']
+  const cleanWkRow = ['']
   days.forEach((date, i) => {
     cleanWkRow.push(WEEKDAY_NAMES[date.getDay()])
-    markStyle(rowIdx, 2 + i, dayWkStyle(date, true))
+    markStyle(rowIdx, 1 + i, dayWkStyle(date, true))
   })
   aoa.push(cleanWkRow)
   rowIdx++
 
   // 清潔區域列
   CLEANING_SPOTS.forEach(spot => {
-    const row = [spot.name, '']
+    const row = [spot.name]
     markStyle(rowIdx, 0, s.nameCell)
     days.forEach((date, i) => {
       const dateStr = formatDate(date)
       const empId = cleaningData[spot.id]?.[dateStr] || ''
       const emp = employees.find(e => e.id === empId)
       row.push(emp ? emp.name : '')
-      markStyle(rowIdx, 2 + i, s.cleanCell)
+      markStyle(rowIdx, 1 + i, s.cleanCell)
     })
     aoa.push(row)
     rowIdx++
@@ -247,9 +246,9 @@ export function exportScheduleToExcel(
 
   // 欄寬
   ws['!cols'] = [
-    { wch: 11 },   // 姓名/清掃區域
-    ...days.map(() => ({ wch: 3.5 })), // 日期（窄欄）
-    { wch: 6.5 }, { wch: 6.5 }, { wch: 6.5 }, { wch: 8 }, // 統計欄
+    { wch: 9 },   // 姓名/清掃區域
+    ...days.map(() => ({ wch: 2.8 })), // 日期（窄欄）
+    { wch: 5.5 }, { wch: 5.5 }, { wch: 5.5 }, { wch: 7 }, // 統計欄
   ]
 
   // 列高
@@ -258,6 +257,20 @@ export function exportScheduleToExcel(
     { hpt: 18 }, // 日期數字列
     { hpt: 15 }, // 星期名列
   ]
+
+  // A4 橫式 列印設定：縮放至 1 頁寬 × 1 頁高
+  ws['!pageSetup'] = {
+    paperSize: 9,          // A4
+    orientation: 'landscape',
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 1,
+  }
+  ws['!margins'] = {
+    left: 0.25, right: 0.25,
+    top: 0.3,  bottom: 0.3,
+    header: 0.1, footer: 0.1,
+  }
 
   const sheetName = `${departmentName}_${rocYear}年${month}月`.slice(0, 31)
   XLSX.utils.book_append_sheet(wb, ws, sheetName)
