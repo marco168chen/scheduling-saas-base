@@ -308,8 +308,12 @@
           class="schedule-grid-container"
           :class="{ 'is-painting': paintMode && authStore.isSupervisor }"
           style="border-top: 1px solid var(--border-light);"
+          @mousedown="handleGridMouse"
+          @mousemove="handleGridMouse"
           @mouseleave="stopPaint"
-          @touchmove.prevent="handleTouchMove"
+          @touchstart.passive="handleGridTouch"
+          @touchmove.passive="handleGridTouch"
+          @touchend="stopPaint"
         >
           <table class="schedule-table">
             <thead>
@@ -342,9 +346,6 @@
                     { 'paint-ready': paintMode && authStore.isSupervisor },
                     { 'has-person': !!getCleaningAssignment(spot.id, day.dateStr) }
                   ]"
-                  @mousedown.prevent="startPaint(spot.id, day.dateStr)"
-                  @mouseover="onCellOver(spot.id, day.dateStr)"
-                  @touchstart.prevent="startPaint(spot.id, day.dateStr)"
                 >
                   <!-- 主管 & 非塗抹模式：下拉 -->
                   <div v-if="authStore.isSupervisor && !paintMode" class="clean-dropdown">
@@ -439,7 +440,7 @@ const currentMonth = ref(now.getMonth() + 1)
 const currentDept = ref('sales')
 const saving = ref(false)
 const toasts = ref([])
-const cleaningPanelOpen = ref(false)
+const cleaningPanelOpen = ref(true)
 
 // ── 塗抹模式 ─────────────────────────────────────────────
 const paintMode  = ref(false)
@@ -471,24 +472,30 @@ function togglePaintMode() {
   if (!paintMode.value) { paintEmpId.value = ''; isPainting.value = false }
 }
 
-function startPaint(spotId, dateStr) {
-  if (!authStore.isSupervisor) return
-  isPainting.value = true
-  scheduleStore.setCleaningAssignment(spotId, dateStr, paintEmpId.value)
-}
-
-function onCellOver(spotId, dateStr) {
-  if (!isPainting.value || !authStore.isSupervisor) return
-  scheduleStore.setCleaningAssignment(spotId, dateStr, paintEmpId.value)
-}
-
 function stopPaint() { isPainting.value = false }
 
-function handleTouchMove(event) {
-  if (!isPainting.value || !authStore.isSupervisor) return
+// 事件委派：滑鼠在 grid 容器上的 mousedown / mousemove
+function handleGridMouse(event) {
+  if (!paintMode.value || !authStore.isSupervisor) return
+  if (event.type === 'mousedown') {
+    event.preventDefault()   // 防止文字選取
+    isPainting.value = true
+  }
+  if (!isPainting.value) return
+  const cell = event.target.closest('[data-spot-id]')
+  if (cell?.dataset.spotId && cell?.dataset.dateStr) {
+    scheduleStore.setCleaningAssignment(cell.dataset.spotId, cell.dataset.dateStr, paintEmpId.value)
+  }
+}
+
+// 觸控支援
+function handleGridTouch(event) {
+  if (!paintMode.value || !authStore.isSupervisor) return
   event.preventDefault()
+  isPainting.value = true
   const touch = event.touches[0]
-  const cell = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('[data-spot-id]')
+  const el = document.elementFromPoint(touch.clientX, touch.clientY)
+  const cell = el?.closest('[data-spot-id]')
   if (cell?.dataset.spotId && cell?.dataset.dateStr) {
     scheduleStore.setCleaningAssignment(cell.dataset.spotId, cell.dataset.dateStr, paintEmpId.value)
   }
