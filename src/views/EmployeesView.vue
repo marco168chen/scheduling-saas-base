@@ -22,16 +22,14 @@
           <thead>
             <tr>
               <th>姓名</th>
-              <th>班別</th>
               <th>部門</th>
-              <th>電子郵件</th>
               <th>狀態</th>
               <th v-if="authStore.isSupervisor">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="employees.length === 0">
-              <td colspan="6" style="text-align:center; color: var(--text-muted); padding: 40px;">
+              <td colspan="4" style="text-align:center; color: var(--text-muted); padding: 40px;">
                 尚無員工資料
               </td>
             </tr>
@@ -44,13 +42,7 @@
                   <span style="font-weight: 500;">{{ emp.name }}</span>
                 </div>
               </td>
-              <td>
-                <span :class="'badge badge-' + (emp.shiftGroup || 'off')">
-                  {{ shiftGroupLabel(emp.shiftGroup) }}
-                </span>
-              </td>
               <td style="color: var(--text-muted);">業務部</td>
-              <td style="color: var(--text-secondary); font-size: 12px;">{{ emp.email || '—' }}</td>
               <td>
                 <span
                   class="badge"
@@ -82,19 +74,6 @@
         <div class="form-group">
           <label class="form-label">姓名 *</label>
           <input v-model="form.name" type="text" class="form-control" placeholder="員工姓名" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">預設班別</label>
-          <select v-model="form.shiftGroup" class="form-control">
-            <option value="">未指定</option>
-            <option value="shift1">一班</option>
-            <option value="shift2">二班</option>
-            <option value="shift3">三班</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">電子郵件</label>
-          <input v-model="form.email" type="email" class="form-control" placeholder="example@company.com" />
         </div>
         <div class="form-group">
           <label class="form-label">備註</label>
@@ -153,13 +132,8 @@ const deleteTarget = ref(null)
 const toasts = ref([])
 const editingId = ref(null)
 
-const defaultForm = () => ({ name: '', shiftGroup: '', email: '', note: '' })
+const defaultForm = () => ({ name: '', note: '' })
 const form = ref(defaultForm())
-
-function shiftGroupLabel(sg) {
-  const labels = { shift1: '一班', shift2: '二班', shift3: '三班' }
-  return labels[sg] || '未指定'
-}
 
 function openAdd() {
   isEditing.value = false
@@ -170,12 +144,7 @@ function openAdd() {
 function openEdit(emp) {
   isEditing.value = true
   editingId.value = emp.id
-  form.value = {
-    name: emp.name || '',
-    shiftGroup: emp.shiftGroup || '',
-    email: emp.email || '',
-    note: emp.note || ''
-  }
+  form.value = { name: emp.name || '', note: emp.note || '' }
   showModal.value = true
 }
 
@@ -194,16 +163,12 @@ async function handleSubmit() {
     if (isEditing.value) {
       await employeeStore.updateEmployee(editingId.value, {
         name: form.value.name,
-        shiftGroup: form.value.shiftGroup,
-        email: form.value.email,
         note: form.value.note
       })
       showToast('✅ 員工資料已更新', 'success')
     } else {
       await employeeStore.addEmployee({
         name: form.value.name,
-        shiftGroup: form.value.shiftGroup,
-        email: form.value.email,
         note: form.value.note,
         department: 'sales'
       })

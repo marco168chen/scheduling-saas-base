@@ -101,30 +101,28 @@ export function exportScheduleToExcel(
   rowIdx++
 
   // Row 1: 欄位名稱 + 日期數字
-  const numRow = ['姓名', '班別']
+  const numRow = ['姓名']
   markStyle(rowIdx, 0, s.colHead)
-  markStyle(rowIdx, 1, s.colHead)
   days.forEach((date, i) => {
     numRow.push(date.getDate())
-    markStyle(rowIdx, 2 + i, dayNumStyle(date))
+    markStyle(rowIdx, 1 + i, dayNumStyle(date))
   })
   STAT_COLS.forEach((col, i) => {
     numRow.push(col)
-    markStyle(rowIdx, 2 + days.length + i, s.statHead)
+    markStyle(rowIdx, 1 + days.length + i, s.statHead)
   })
   aoa.push(numRow)
   rowIdx++
 
   // Row 2: 星期名稱
-  const wkRow = ['', '']
+  const wkRow = ['']
   days.forEach((date, i) => {
     wkRow.push(WEEKDAY_NAMES[date.getDay()])
-    markStyle(rowIdx, 2 + i, dayWkStyle(date))
+    markStyle(rowIdx, 1 + i, dayWkStyle(date))
   })
-  // 統計欄位在星期列留空
   STAT_COLS.forEach((_, i) => {
     wkRow.push('')
-    markStyle(rowIdx, 2 + days.length + i, s.statHead)
+    markStyle(rowIdx, 1 + days.length + i, s.statHead)
   })
   aoa.push(wkRow)
   rowIdx++
@@ -132,18 +130,17 @@ export function exportScheduleToExcel(
   // Employee rows + 統計收集
   const statsMap = {}
   employees.forEach(emp => {
-    const row = [emp.name, emp.shiftGroup || '-']
+    const row = [emp.name]
     let work = 0, off = 0, leave = 0, holidayWork = 0
 
     markStyle(rowIdx, 0, s.nameCell)
-    markStyle(rowIdx, 1, s.cell)
 
     days.forEach((date, i) => {
       const dateStr = formatDate(date)
       const shiftId = scheduleData[emp.id]?.[dateStr] || ''
       const shift = SHIFT_TYPES[shiftId]
       row.push(shift ? shift.shortName : '')
-      markStyle(rowIdx, 2 + i, s.cell)
+      markStyle(rowIdx, 1 + i, s.cell)
 
       const isHolidayOrWeekend = date.getDay() === 0 || date.getDay() === 6 || !!holidayMap[dateStr]
       if (shiftId && shiftId !== 'off' && shiftId !== 'leave') {
@@ -157,7 +154,7 @@ export function exportScheduleToExcel(
     })
 
     row.push(work, off, leave, holidayWork)
-    STAT_COLS.forEach((_, i) => markStyle(rowIdx, 2 + days.length + i, s.statCell))
+    STAT_COLS.forEach((_, i) => markStyle(rowIdx, 1 + days.length + i, s.statCell))
 
     statsMap[emp.id] = { work, off, leave, holidayWork }
     aoa.push(row)
@@ -238,7 +235,6 @@ export function exportScheduleToExcel(
   // 欄寬
   ws['!cols'] = [
     { wch: 11 },   // 姓名/清掃區域
-    { wch: 5.5 },  // 班別
     ...days.map(() => ({ wch: 3.5 })), // 日期（窄欄）
     { wch: 6.5 }, { wch: 6.5 }, { wch: 6.5 }, { wch: 8 }, // 統計欄
   ]

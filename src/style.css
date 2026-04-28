@@ -248,9 +248,9 @@ select.form-control { cursor: pointer; }
 
 /* ===== Badges ===== */
 .badge { display: inline-flex; align-items: center; justify-content: center; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; border: 1px solid; }
-.badge-shift1 { background: var(--shift1-bg); color: var(--shift1-text); border-color: var(--shift1-border); }
-.badge-shift2 { background: var(--shift2-bg); color: var(--shift2-text); border-color: var(--shift2-border); }
-.badge-shift3 { background: var(--shift3-bg); color: var(--shift3-text); border-color: var(--shift3-border); }
+.badge-shift1 { background: var(--shift1-bg); color: var(--shift1-text); border-color: var(--shift1-border); font-weight: 700; font-size: 13px; min-width: 22px; }
+.badge-shift2 { background: var(--shift2-bg); color: var(--shift2-text); border-color: var(--shift2-border); font-weight: 700; font-size: 13px; min-width: 22px; }
+.badge-shift3 { background: var(--shift3-bg); color: var(--shift3-text); border-color: var(--shift3-border); font-weight: 700; font-size: 13px; min-width: 22px; }
 .badge-off    { background: var(--off-bg); color: var(--off-text); border-color: var(--off-border); }
 .badge-leave  { background: var(--leave-bg); color: var(--leave-text); border-color: var(--leave-border); }
 

@@ -34,11 +34,11 @@ function lsSet(key, val) {
 
 // ── 預設示範員工資料 ─────────────────────────────────────
 const DEMO_EMPLOYEES = [
-  { id: 'emp1', name: '陳大明', shiftGroup: 'shift1', email: 'chen@company.com', department: 'sales', active: true },
-  { id: 'emp2', name: '林小美', shiftGroup: 'shift2', email: 'lin@company.com', department: 'sales', active: true },
-  { id: 'emp3', name: '王志豪', shiftGroup: 'shift1', email: 'wang@company.com', department: 'sales', active: true },
-  { id: 'emp4', name: '張淑芬', shiftGroup: 'shift2', email: 'zhang@company.com', department: 'sales', active: true },
-  { id: 'emp5', name: '李建國', shiftGroup: 'shift3', email: 'li@company.com', department: 'sales', active: true },
+  { id: 'emp1', name: '陳大明', department: 'sales', active: true },
+  { id: 'emp2', name: '林小美', department: 'sales', active: true },
+  { id: 'emp3', name: '王志豪', department: 'sales', active: true },
+  { id: 'emp4', name: '張淑芬', department: 'sales', active: true },
+  { id: 'emp5', name: '李建國', department: 'sales', active: true },
 ]
 
 // ── 預設示範使用者 ───────────────────────────────────────

@@ -187,7 +187,6 @@
                   >全填</button>
                 </div>
               </th>
-              <th class="col-shift">班別</th>
               <!-- day headers... -->
               <th
                 v-for="day in monthDays"
@@ -224,11 +223,6 @@
                   >自填</button>
                 </div>
               </td>
-              <td class="col-shift">
-                <span :class="'badge badge-' + (emp.shiftGroup || 'off')">
-                  {{ shiftGroupLabel(emp.shiftGroup) }}
-                </span>
-              </td>
               <td
                 v-for="day in monthDays"
                 :key="day.dateStr"
@@ -250,9 +244,9 @@
                     :class="['shift-select', 'shift-' + (getShift(emp.id, day.dateStr) || 'empty')]"
                   >
                     <option value="">－</option>
-                    <option value="shift1">一班</option>
-                    <option value="shift2">二班</option>
-                    <option v-if="day.dayOfWeek === 6 || day.isHoliday" value="shift3">三班</option>
+                    <option value="shift1">1班</option>
+                    <option value="shift2">2班</option>
+                    <option v-if="day.dayOfWeek === 6 || day.isHoliday" value="shift3">3班</option>
                     <option value="off">休</option>
                     <option value="leave">假</option>
                   </select>
@@ -414,16 +408,16 @@
       <div class="legend-title">圖例說明</div>
       <div class="legend-items">
         <div class="legend-item">
-          <span class="badge badge-shift1">一班</span>
-          <span>08:30–20:00</span>
+          <span class="badge badge-shift1">1</span>
+          <span>1班 08:30–20:00</span>
         </div>
         <div class="legend-item">
-          <span class="badge badge-shift2">二班</span>
-          <span>08:30–20:00</span>
+          <span class="badge badge-shift2">2</span>
+          <span>2班 08:30–20:00</span>
         </div>
         <div class="legend-item">
-          <span class="badge badge-shift3">三班</span>
-          <span>連假期間或週六 14:00–18:00</span>
+          <span class="badge badge-shift3">3</span>
+          <span>3班 週六或連假 14:00–18:00</span>
         </div>
         <div class="legend-item">
           <span class="badge badge-off">休</span>
@@ -535,9 +529,9 @@ const schedPaintShift = ref('shift1')
 const schedIsPainting = ref(false)
 
 const SCHED_PAINT_OPTIONS = [
-  { id: 'shift1', label: '一班' },
-  { id: 'shift2', label: '二班' },
-  { id: 'shift3', label: '三班' },
+  { id: 'shift1', label: '1班' },
+  { id: 'shift2', label: '2班' },
+  { id: 'shift3', label: '3班' },
   { id: 'off',    label: '休' },
   { id: 'leave',  label: '假' },
   { id: '',       label: '🗑 清除' },
@@ -739,7 +733,7 @@ function getEmpStats(empId) {
 
 // 自動填入單一員工全月班別
 function autoFillEmployee(emp) {
-  const defaultShift = emp.shiftGroup || 'shift1'
+  const defaultShift = 'shift1'
   monthDays.value.forEach(day => {
     const existing = getShift(emp.id, day.dateStr)
     if (existing) return // 已有資料不覆蓋
@@ -756,11 +750,6 @@ function autoFillEmployee(emp) {
 function autoFillAll() {
   employees.value.forEach(emp => autoFillEmployee(emp))
   showToast('✅ 已自動填入全員班別', 'success')
-}
-
-function shiftGroupLabel(sg) {
-  const labels = { shift1: '一班', shift2: '二班', shift3: '三班' }
-  return labels[sg] || sg || '-'
 }
 
 function onShiftChange(empId, dateStr, value) {

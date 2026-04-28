@@ -14,8 +14,8 @@ export const CLEANING_SPOTS = [
 export const SHIFT_TYPES = {
   shift1: {
     id: 'shift1',
-    name: '一班',
-    shortName: '一',
+    name: '1班',
+    shortName: '1',
     timeRange: '第一組（備援值班）',
     color: '#1565C0',
     bgColor: '#E8F4FD',
@@ -23,8 +23,8 @@ export const SHIFT_TYPES = {
   },
   shift2: {
     id: 'shift2',
-    name: '二班',
-    shortName: '二',
+    name: '2班',
+    shortName: '2',
     timeRange: '第二組（備援值班）',
     color: '#4527A0',
     bgColor: '#EDE7F6',
@@ -32,8 +32,8 @@ export const SHIFT_TYPES = {
   },
   shift3: {
     id: 'shift3',
-    name: '三班',
-    shortName: '三',
+    name: '3班',
+    shortName: '3',
     timeRange: '週六或連假期間 14:00–18:00',
     color: '#E65100',
     bgColor: '#FFF8E1',
