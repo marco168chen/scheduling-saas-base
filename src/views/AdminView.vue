@@ -89,7 +89,7 @@
       <div class="card">
         <div class="card-title" style="margin-bottom: 16px;">系統資訊</div>
         <div class="info-grid">
-          <div class="info-item"><span class="info-label">系統名稱</span><span>公司排班系統 v1.0</span></div>
+          <div class="info-item"><span class="info-label">系統名稱</span><span>頂立汽車 排班系統 v1.0</span></div>
           <div class="info-item"><span class="info-label">目前部門</span><span>業務部（其他部門陸續推出）</span></div>
           <div class="info-item"><span class="info-label">班別設定</span><span>一班・二班（08:30–20:00）、三班（週六 14:00–18:00）</span></div>
           <div class="info-item"><span class="info-label">一例一休</span><span>自動標示例假日/休息日</span></div>

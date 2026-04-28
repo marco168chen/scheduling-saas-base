@@ -3,13 +3,13 @@
     <!-- Left Brand Panel -->
     <div class="login-brand">
       <div class="brand-content">
-        <div class="brand-icon">📅</div>
-        <h1 class="brand-title">公司排班系統</h1>
-        <p class="brand-sub">Company Schedule Management System</p>
+        <div class="brand-icon">🚗</div>
+        <h1 class="brand-title">頂立汽車</h1>
+        <p class="brand-sub">內部排班系統・Internal Use Only</p>
         <div class="brand-features">
-          <div class="brand-feature">✔ 多部門分頁排班管理</div>
+          <div class="brand-feature">✔ 業務部排班管理</div>
+          <div class="brand-feature">✔ 清潔 & 電瓶胎壓排班</div>
           <div class="brand-feature">✔ 中華民國假日日曆</div>
-          <div class="brand-feature">✔ 一例一休自動標示</div>
           <div class="brand-feature">✔ 匯出 Excel 功能</div>
           <div class="brand-feature">✔ 手機平板支援</div>
         </div>
@@ -21,7 +21,7 @@
       <div class="login-form-content">
         <div class="login-form-header">
           <h2 class="login-form-title">登入系統</h2>
-          <p class="login-form-sub">歡迎使用公司內部排班系統</p>
+          <p class="login-form-sub">頂立汽車・內部排班系統</p>
         </div>
 
         <div v-if="error" class="alert alert-danger">
@@ -30,14 +30,14 @@
 
         <form @submit.prevent="handleLogin">
           <div class="form-group">
-            <label class="form-label">電子郵件</label>
+            <label class="form-label">帳號</label>
             <input
               id="email"
               v-model="form.email"
-              type="email"
+              type="text"
               class="form-control"
-              placeholder="your@email.com"
-              autocomplete="email"
+              placeholder="輸入帳號（例：admin）"
+              autocomplete="username"
               :disabled="loading"
             />
           </div>
@@ -90,7 +90,7 @@
           </div>
         </div>
 
-        <p class="login-footer">內部系統・如有問題請聯繫 IT 管理員</p>
+        <p class="login-footer">頂立汽車內部系統・如有問題請聯繫 IT 管理員</p>
       </div>
     </div>
   </div>
@@ -114,20 +114,28 @@ function handleDemoLogin(role) {
   router.push('/')
 }
 
+// 若帳號不含 @ 則自動補 @company.com（讓使用者只需輸入帳號名稱）
+function resolveEmail(account) {
+  const trimmed = account.trim()
+  return trimmed.includes('@') ? trimmed : `${trimmed}@company.com`
+}
+
 async function handleLogin() {
   loading.value = true
   error.value = ''
   try {
-    await authStore.login(form.value.email, form.value.password)
+    const email = resolveEmail(form.value.email)
+    await authStore.login(email, form.value.password)
     router.push('/')
   } catch (e) {
     const codeMap = {
-      'auth/user-not-found': '找不到此帳號',
+      'auth/user-not-found': '找不到此帳號，請確認帳號是否正確',
       'auth/wrong-password': '密碼錯誤',
-      'auth/invalid-email': '電子郵件格式不正確',
+      'auth/invalid-email': '帳號格式不正確',
       'auth/too-many-requests': '登入次數過多，請稍後再試',
       'auth/network-request-failed': '網路連線失敗',
       'auth/invalid-credential': '帳號或密碼錯誤',
+      'auth/configuration-not-found': 'Firebase Authentication 尚未啟用，請聯繫 IT 管理員',
     }
     error.value = codeMap[e.code] || `登入失敗：${e.message}`
   } finally {

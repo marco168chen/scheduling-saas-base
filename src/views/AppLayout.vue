@@ -8,11 +8,11 @@
 
       <!-- Logo area -->
       <div class="sidebar-logo">
-        <div class="sidebar-logo-icon">📅</div>
+        <div class="sidebar-logo-icon">🚗</div>
         <transition name="label-fade">
           <div v-if="!collapsed" class="sidebar-logo-text">
-            <div class="sidebar-logo-title">排班系統</div>
-            <div class="sidebar-logo-sub">Schedule Management</div>
+            <div class="sidebar-logo-title">頂立汽車</div>
+            <div class="sidebar-logo-sub">內部排班系統</div>
           </div>
         </transition>
       </div>
