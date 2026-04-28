@@ -24,30 +24,42 @@ export function exportScheduleToExcel(
 
   // ── Styles ───────────────────────────────────────────────
   const border = {
-    top: { style: 'thin', color: { rgb: 'CCCCCC' } },
+    top:    { style: 'thin', color: { rgb: 'CCCCCC' } },
     bottom: { style: 'thin', color: { rgb: 'CCCCCC' } },
-    left: { style: 'thin', color: { rgb: 'CCCCCC' } },
-    right: { style: 'thin', color: { rgb: 'CCCCCC' } },
+    left:   { style: 'thin', color: { rgb: 'CCCCCC' } },
+    right:  { style: 'thin', color: { rgb: 'CCCCCC' } },
   }
   const centerAlign = { horizontal: 'center', vertical: 'center', wrapText: true }
   const leftAlign   = { horizontal: 'left',   vertical: 'center', wrapText: true }
-  const rotAlign    = { textRotation: 90, horizontal: 'center', vertical: 'center', wrapText: true }
 
   const s = {
-    title:    { font: { bold: true, sz: 13 }, alignment: leftAlign },
-    colHead:  { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerAlign, border },
-    datHead:  { font: { bold: true, sz: 8 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: rotAlign, border },
-    datHdWE:  { font: { bold: true, sz: 8 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3CD' } }, alignment: rotAlign, border },
-    datHdHol: { font: { bold: true, sz: 8 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFD9D9' } }, alignment: rotAlign, border },
-    statHead: { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'D5E8D4' } }, alignment: centerAlign, border },
-    cell:     { font: { sz: 9 }, alignment: centerAlign, border },
-    nameCell: { font: { sz: 9 }, alignment: leftAlign, border },
-    statCell: { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'F0F9F0' } }, alignment: centerAlign, border },
-    sectionHd:{ font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'E8D5F0' } }, alignment: leftAlign },
-    cleanHead:{ font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: centerAlign, border },
-    cleanDatH:{ font: { bold: true, sz: 8 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: rotAlign, border },
-    cleanCell:{ font: { sz: 8 }, alignment: centerAlign, border },
-    summHead: { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF9C4' } }, alignment: centerAlign, border },
+    title:     { font: { bold: true, sz: 13 }, alignment: leftAlign },
+    colHead:   { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerAlign, border },
+    // Day-number row: bold + background
+    dayNum:    { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerAlign, border },
+    dayNumWE:  { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3CD' } }, alignment: centerAlign, border },
+    dayNumHol: { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFD9D9' } }, alignment: centerAlign, border },
+    // Weekday-name row: smaller, colored text
+    dayWk:     { font: { sz: 9, color: { rgb: '7A8A9A' } }, fill: { patternType: 'solid', fgColor: { rgb: 'EBF3FB' } }, alignment: centerAlign, border },
+    dayWkSat:  { font: { sz: 9, color: { rgb: 'B45309' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FEF9EE' } }, alignment: centerAlign, border },
+    dayWkSun:  { font: { sz: 9, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3F3' } }, alignment: centerAlign, border },
+    dayWkHol:  { font: { sz: 9, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFE8E8' } }, alignment: centerAlign, border },
+    statHead:  { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'D5E8D4' } }, alignment: centerAlign, border },
+    cell:      { font: { sz: 9 }, alignment: centerAlign, border },
+    nameCell:  { font: { sz: 9 }, alignment: leftAlign, border },
+    statCell:  { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'F0F9F0' } }, alignment: centerAlign, border },
+    sectionHd: { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'E8D5F0' } }, alignment: leftAlign },
+    // Cleaning section – same pattern but purple tint
+    cleanHead: { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: centerAlign, border },
+    cleanDayNum:   { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: centerAlign, border },
+    cleanDayNumWE: { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3CD' } }, alignment: centerAlign, border },
+    cleanDayNumHol:{ font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFD9D9' } }, alignment: centerAlign, border },
+    cleanDayWk:    { font: { sz: 9, color: { rgb: '7A5FA0' } }, fill: { patternType: 'solid', fgColor: { rgb: 'F5EFFD' } }, alignment: centerAlign, border },
+    cleanDayWkSat: { font: { sz: 9, color: { rgb: 'B45309' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FEF9EE' } }, alignment: centerAlign, border },
+    cleanDayWkSun: { font: { sz: 9, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3F3' } }, alignment: centerAlign, border },
+    cleanDayWkHol: { font: { sz: 9, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFE8E8' } }, alignment: centerAlign, border },
+    cleanCell: { font: { sz: 8 }, alignment: centerAlign, border },
+    summHead:  { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF9C4' } }, alignment: centerAlign, border },
   }
 
   // ── AOA 建構 ─────────────────────────────────────────────
@@ -59,6 +71,28 @@ export function exportScheduleToExcel(
     styleMap[r][c] = style
   }
 
+  function dayNumStyle(date, isClean = false) {
+    const isHol = !!holidayMap[formatDate(date)]
+    const dow = date.getDay()
+    if (isClean) return isHol ? s.cleanDayNumHol : (dow === 0 || dow === 6) ? s.cleanDayNumWE : s.cleanDayNum
+    return isHol ? s.dayNumHol : (dow === 0 || dow === 6) ? s.dayNumWE : s.dayNum
+  }
+
+  function dayWkStyle(date, isClean = false) {
+    const isHol = !!holidayMap[formatDate(date)]
+    const dow = date.getDay()
+    if (isClean) {
+      if (isHol) return s.cleanDayWkHol
+      if (dow === 0) return s.cleanDayWkSun
+      if (dow === 6) return s.cleanDayWkSat
+      return s.cleanDayWk
+    }
+    if (isHol) return s.dayWkHol
+    if (dow === 0) return s.dayWkSun
+    if (dow === 6) return s.dayWkSat
+    return s.dayWk
+  }
+
   let rowIdx = 0
 
   // Row 0: 標題
@@ -66,19 +100,33 @@ export function exportScheduleToExcel(
   markStyle(rowIdx, 0, s.title)
   rowIdx++
 
-  // Row 1: 欄位標頭
-  const headerRow = ['姓名', '班別']
+  // Row 1: 欄位名稱 + 日期數字
+  const numRow = ['姓名', '班別']
   markStyle(rowIdx, 0, s.colHead)
   markStyle(rowIdx, 1, s.colHead)
   days.forEach((date, i) => {
-    headerRow.push(`${date.getDate()}\n${WEEKDAY_NAMES[date.getDay()]}`)
-    const isWE = date.getDay() === 0 || date.getDay() === 6
-    const isHol = !!holidayMap[formatDate(date)]
-    markStyle(rowIdx, 2 + i, isHol ? s.datHdHol : isWE ? s.datHdWE : s.datHead)
+    numRow.push(date.getDate())
+    markStyle(rowIdx, 2 + i, dayNumStyle(date))
   })
-  STAT_COLS.forEach((_, i) => markStyle(rowIdx, 2 + days.length + i, s.statHead))
-  headerRow.push(...STAT_COLS)
-  aoa.push(headerRow)
+  STAT_COLS.forEach((col, i) => {
+    numRow.push(col)
+    markStyle(rowIdx, 2 + days.length + i, s.statHead)
+  })
+  aoa.push(numRow)
+  rowIdx++
+
+  // Row 2: 星期名稱
+  const wkRow = ['', '']
+  days.forEach((date, i) => {
+    wkRow.push(WEEKDAY_NAMES[date.getDay()])
+    markStyle(rowIdx, 2 + i, dayWkStyle(date))
+  })
+  // 統計欄位在星期列留空
+  STAT_COLS.forEach((_, i) => {
+    wkRow.push('')
+    markStyle(rowIdx, 2 + days.length + i, s.statHead)
+  })
+  aoa.push(wkRow)
   rowIdx++
 
   // Employee rows + 統計收集
@@ -117,10 +165,9 @@ export function exportScheduleToExcel(
   })
 
   // ── 底部統計摘要 ─────────────────────────────────────────
-  aoa.push([]) // spacer
+  aoa.push([])
   rowIdx++
 
-  // 統計小表頭
   const summHeaderRow = ['統計摘要', '姓名', '上班日', '休假日', '請假日', '🌈假日上班']
   summHeaderRow.forEach((_, i) => markStyle(rowIdx, i, s.summHead))
   aoa.push(summHeaderRow)
@@ -135,25 +182,31 @@ export function exportScheduleToExcel(
   })
 
   // ── 清潔 & 電瓶胎壓排班 ──────────────────────────────────
-  aoa.push([]) // spacer
+  aoa.push([])
   rowIdx++
 
-  // 清潔標題
   aoa.push(['🧹  清潔 & 電瓶胎壓排班'])
   markStyle(rowIdx, 0, s.sectionHd)
   rowIdx++
 
-  // 清潔欄位標頭
-  const cleanHeader = ['清掃區域 / 項目', '']
+  // 清潔欄位標頭：第1列 區域名稱 + 日期數字
+  const cleanNumRow = ['清掃區域 / 項目', '']
   markStyle(rowIdx, 0, s.cleanHead)
   markStyle(rowIdx, 1, s.cleanHead)
   days.forEach((date, i) => {
-    cleanHeader.push(`${date.getDate()}\n${WEEKDAY_NAMES[date.getDay()]}`)
-    const isWE = date.getDay() === 0 || date.getDay() === 6
-    const isHol = !!holidayMap[formatDate(date)]
-    markStyle(rowIdx, 2 + i, isHol ? s.datHdHol : isWE ? s.datHdWE : s.cleanDatH)
+    cleanNumRow.push(date.getDate())
+    markStyle(rowIdx, 2 + i, dayNumStyle(date, true))
   })
-  aoa.push(cleanHeader)
+  aoa.push(cleanNumRow)
+  rowIdx++
+
+  // 清潔欄位標頭：第2列 星期名稱
+  const cleanWkRow = ['', '']
+  days.forEach((date, i) => {
+    cleanWkRow.push(WEEKDAY_NAMES[date.getDay()])
+    markStyle(rowIdx, 2 + i, dayWkStyle(date, true))
+  })
+  aoa.push(cleanWkRow)
   rowIdx++
 
   // 清潔區域列
@@ -184,16 +237,17 @@ export function exportScheduleToExcel(
 
   // 欄寬
   ws['!cols'] = [
-    { wch: 11 }, // 姓名/清掃區域
-    { wch: 5.5 }, // 班別
-    ...days.map(() => ({ wch: 3.5 })), // 日期（直式窄欄）
+    { wch: 11 },   // 姓名/清掃區域
+    { wch: 5.5 },  // 班別
+    ...days.map(() => ({ wch: 3.5 })), // 日期（窄欄）
     { wch: 6.5 }, { wch: 6.5 }, { wch: 6.5 }, { wch: 8 }, // 統計欄
   ]
 
-  // 列高：標題列 + 欄位列需要高一點（讓直式文字顯示完整）
+  // 列高
   ws['!rows'] = [
     { hpt: 22 }, // 標題
-    { hpt: 58 }, // 日期欄位列（直式 60pt）
+    { hpt: 18 }, // 日期數字列
+    { hpt: 15 }, // 星期名列
   ]
 
   const sheetName = `${departmentName}_${rocYear}年${month}月`.slice(0, 31)

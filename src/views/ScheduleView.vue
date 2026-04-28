@@ -141,9 +141,38 @@
       <div class="spinner"></div> <span>載入排班資料中...</span>
     </div>
 
+    <!-- 排班塗抹模式工具列 (主管限定) -->
+    <div v-if="authStore.isSupervisor && !loading" class="paint-toolbar card" style="margin-bottom: 12px;">
+      <button :class="['paint-mode-btn', { active: schedPaintMode }]" @click="toggleSchedPaintMode">
+        {{ schedPaintMode ? '🖌 塗抹中（排班）' : '🖌 塗抹模式（排班）' }}
+      </button>
+      <transition name="fade-slide">
+        <div v-if="schedPaintMode" class="paint-palette">
+          <span class="paint-label">選班別：</span>
+          <button
+            v-for="opt in SCHED_PAINT_OPTIONS"
+            :key="opt.id"
+            :class="['sched-paint-chip', 'sched-chip-' + (opt.id || 'clear'), { selected: schedPaintShift === opt.id }]"
+            @click="schedPaintShift = opt.id"
+          >{{ opt.label }}</button>
+          <span class="paint-hint">點擊或拖曳格子快速填入班別</span>
+        </div>
+      </transition>
+    </div>
+
     <!-- Schedule Grid -->
-    <div v-else class="schedule-wrapper card" style="padding: 0;">
-      <div class="schedule-grid-container">
+    <div v-else-if="loading" style="display:none;"></div>
+    <div v-if="!loading" class="schedule-wrapper card" style="padding: 0;">
+      <div
+        class="schedule-grid-container"
+        :class="{ 'is-painting': schedPaintMode && authStore.isSupervisor }"
+        @mousedown="handleSchedGridMouse"
+        @mousemove="handleSchedGridMouse"
+        @mouseleave="stopSchedPaint"
+        @touchstart.passive="handleSchedGridTouch"
+        @touchmove.passive="handleSchedGridTouch"
+        @touchend="stopSchedPaint"
+      >
         <table class="schedule-table">
           <thead>
             <tr>
@@ -203,15 +232,18 @@
               <td
                 v-for="day in monthDays"
                 :key="day.dateStr"
+                :data-emp-id="emp.id"
+                :data-date-str="day.dateStr"
                 :class="[
                   'col-day cell',
                   { 'is-weekend': day.isWeekend },
                   { 'is-holiday': day.isHoliday },
-                  { 'is-today': day.isToday }
+                  { 'is-today': day.isToday },
+                  { 'paint-ready': schedPaintMode && authStore.isSupervisor }
                 ]"
               >
-                <!-- Supervisor: editable dropdown -->
-                <div v-if="authStore.isSupervisor" class="cell-edit">
+                <!-- Supervisor & 非塗抹模式：下拉 -->
+                <div v-if="authStore.isSupervisor && !schedPaintMode" class="cell-edit">
                   <select
                     :value="getShift(emp.id, day.dateStr)"
                     @change="onShiftChange(emp.id, day.dateStr, $event.target.value)"
@@ -220,14 +252,13 @@
                     <option value="">－</option>
                     <option value="shift1">一班</option>
                     <option value="shift2">二班</option>
-                    <!-- 三班：週六或國定假日均可排 -->
                     <option v-if="day.dayOfWeek === 6 || day.isHoliday" value="shift3">三班</option>
                     <option value="off">休</option>
                     <option value="leave">假</option>
                   </select>
                 </div>
 
-                <!-- Employee: read only -->
+                <!-- 塗抹模式 / 員工唯讀：彩色徽章 -->
                 <div v-else class="cell-view">
                   <span
                     v-if="getShift(emp.id, day.dateStr)"
@@ -474,13 +505,10 @@ function togglePaintMode() {
 
 function stopPaint() { isPainting.value = false }
 
-// 事件委派：滑鼠在 grid 容器上的 mousedown / mousemove
+// 事件委派：清潔 grid 的 mousedown / mousemove
 function handleGridMouse(event) {
   if (!paintMode.value || !authStore.isSupervisor) return
-  if (event.type === 'mousedown') {
-    event.preventDefault()   // 防止文字選取
-    isPainting.value = true
-  }
+  if (event.type === 'mousedown') isPainting.value = true
   if (!isPainting.value) return
   const cell = event.target.closest('[data-spot-id]')
   if (cell?.dataset.spotId && cell?.dataset.dateStr) {
@@ -498,6 +526,48 @@ function handleGridTouch(event) {
   const cell = el?.closest('[data-spot-id]')
   if (cell?.dataset.spotId && cell?.dataset.dateStr) {
     scheduleStore.setCleaningAssignment(cell.dataset.spotId, cell.dataset.dateStr, paintEmpId.value)
+  }
+}
+
+// ── 排班塗抹模式 ─────────────────────────────────────────
+const schedPaintMode  = ref(false)
+const schedPaintShift = ref('shift1')
+const schedIsPainting = ref(false)
+
+const SCHED_PAINT_OPTIONS = [
+  { id: 'shift1', label: '一班' },
+  { id: 'shift2', label: '二班' },
+  { id: 'shift3', label: '三班' },
+  { id: 'off',    label: '休' },
+  { id: 'leave',  label: '假' },
+  { id: '',       label: '🗑 清除' },
+]
+
+function toggleSchedPaintMode() {
+  schedPaintMode.value = !schedPaintMode.value
+  if (!schedPaintMode.value) { schedPaintShift.value = 'shift1'; schedIsPainting.value = false }
+}
+
+function stopSchedPaint() { schedIsPainting.value = false }
+
+function handleSchedGridMouse(event) {
+  if (!schedPaintMode.value || !authStore.isSupervisor) return
+  if (event.type === 'mousedown') schedIsPainting.value = true
+  if (!schedIsPainting.value) return
+  const cell = event.target.closest('[data-emp-id]')
+  if (cell?.dataset.empId && cell?.dataset.dateStr) {
+    scheduleStore.setShift(cell.dataset.empId, cell.dataset.dateStr, schedPaintShift.value)
+  }
+}
+
+function handleSchedGridTouch(event) {
+  if (!schedPaintMode.value || !authStore.isSupervisor) return
+  schedIsPainting.value = true
+  const touch = event.touches[0]
+  const el = document.elementFromPoint(touch.clientX, touch.clientY)
+  const cell = el?.closest('[data-emp-id]')
+  if (cell?.dataset.empId && cell?.dataset.dateStr) {
+    scheduleStore.setShift(cell.dataset.empId, cell.dataset.dateStr, schedPaintShift.value)
   }
 }
 
@@ -807,12 +877,14 @@ function showToast(message, type = 'info') {
 
 onMounted(async () => {
   document.addEventListener('mouseup', stopPaint)
+  document.addEventListener('mouseup', stopSchedPaint)
   await loadData()
   await holidayStore.initHolidays(2026, ROC_HOLIDAYS_2026)
 })
 
 onUnmounted(() => {
   document.removeEventListener('mouseup', stopPaint)
+  document.removeEventListener('mouseup', stopSchedPaint)
 })
 </script>
 
@@ -1064,6 +1136,32 @@ onUnmounted(() => {
 }
 .cell-empty { color: var(--text-muted); font-size: 12px; }
 
+/* ── 排班塗抹模式班別選擇 chip ────────────────────────── */
+.sched-paint-chip {
+  padding: 4px 12px;
+  border-radius: 20px;
+  border: 2px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.1s;
+  white-space: nowrap;
+}
+.sched-paint-chip.selected {
+  border-color: currentColor;
+  transform: scale(1.06);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+}
+.sched-chip-shift1 { background: var(--shift1-bg); color: var(--shift1-text); }
+.sched-chip-shift2 { background: var(--shift2-bg); color: var(--shift2-text); }
+.sched-chip-shift3 { background: var(--shift3-bg); color: var(--shift3-text); }
+.sched-chip-off    { background: var(--off-bg); color: var(--off-text); }
+.sched-chip-leave  { background: var(--leave-bg); color: var(--leave-text); }
+.sched-chip-clear  { background: #F5F5F5; color: #757575; }
+.sched-chip-clear.selected { background: #FFEBEE; color: #C62828; border-color: #C62828 !important; }
+
+/* 清潔排班區 */
 /* ── 清潔排班區 ───────────────────────────────────────── */
 .cleaning-card { overflow: hidden; }
 
