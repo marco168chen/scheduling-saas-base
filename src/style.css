@@ -347,3 +347,32 @@ select.form-control { cursor: pointer; }
 .shift-pill.shift3 { background: var(--shift3-bg); color: var(--shift3-text); border-color: var(--shift3-border); }
 .shift-pill.off    { background: var(--off-bg); color: var(--off-text); border-color: var(--off-border); }
 .shift-pill.leave  { background: var(--leave-bg); color: var(--leave-text); border-color: var(--leave-border); }
+
+/* ===== 列印 ===== */
+.no-print { }   /* placeholder — hidden only in @media print */
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+
+  /* 隱藏導航與操作元件 */
+  .sidebar, .topbar, .tabs, .leave-panel,
+  .paint-toolbar, .no-print { display: none !important; }
+
+  /* 版面重置 */
+  body { background: white !important; }
+  .app-layout { display: block !important; }
+  .main-content { margin-left: 0 !important; padding: 0 !important; }
+  .page-content { padding: 8px 0 0 !important; }
+
+  /* 卡片列印樣式 */
+  .card { box-shadow: none !important; border: 1px solid #ccc !important; margin-bottom: 8px !important; }
+
+  /* 表格列印：讓滾動容器展開 */
+  .schedule-grid-container { overflow: visible !important; }
+  .schedule-table { font-size: 10px !important; }
+  .col-day { min-width: 22px !important; width: 22px !important; }
+  .col-name { min-width: 60px !important; }
+
+  /* 保留背景色（班別顏色等） */
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}

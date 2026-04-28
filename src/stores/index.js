@@ -236,6 +236,7 @@ export const useEmployeeStore = defineStore('employees', () => {
 export const useScheduleStore = defineStore('schedule', () => {
   const scheduleData = ref({})
   const cleaningData = ref({})
+  const announcement = ref('')
   const loading = ref(false)
 
   async function fetchSchedule(year, month, department = 'sales') {
@@ -244,11 +245,13 @@ export const useScheduleStore = defineStore('schedule', () => {
       if (isDemoMode()) {
         scheduleData.value = lsGet(`schedule_${department}_${year}_${month}`) || {}
         cleaningData.value = lsGet(`cleaning_${department}_${year}_${month}`) || {}
+        announcement.value = lsGet(`announce_${department}_${year}_${month}`) || ''
       } else {
         const docId = `${department}_${year}_${month}`
         const docSnap = await getDoc(doc(db, 'schedules', docId))
         scheduleData.value = docSnap.exists() ? (docSnap.data().data || {}) : {}
         cleaningData.value = docSnap.exists() ? (docSnap.data().cleaningData || {}) : {}
+        announcement.value = docSnap.exists() ? (docSnap.data().announcement || '') : ''
       }
     } catch (e) {
       console.error('取得排班資料失敗', e)
@@ -261,16 +264,20 @@ export const useScheduleStore = defineStore('schedule', () => {
     if (isDemoMode()) {
       lsSet(`schedule_${department}_${year}_${month}`, scheduleData.value)
       lsSet(`cleaning_${department}_${year}_${month}`, cleaningData.value)
+      lsSet(`announce_${department}_${year}_${month}`, announcement.value)
     } else {
       const docId = `${department}_${year}_${month}`
       await setDoc(doc(db, 'schedules', docId), {
         data: scheduleData.value,
         cleaningData: cleaningData.value,
+        announcement: announcement.value,
         updatedAt: new Date(),
         department, year, month
       })
     }
   }
+
+  function setAnnouncement(text) { announcement.value = text }
 
   function setShift(employeeId, dateStr, shiftId) {
     if (!scheduleData.value[employeeId]) scheduleData.value[employeeId] = {}
@@ -291,10 +298,11 @@ export const useScheduleStore = defineStore('schedule', () => {
   }
 
   return {
-    scheduleData, cleaningData, loading,
+    scheduleData, cleaningData, announcement, loading,
     fetchSchedule, saveSchedule,
     setShift, getShift,
-    setCleaningAssignment, getCleaningAssignment
+    setCleaningAssignment, getCleaningAssignment,
+    setAnnouncement
   }
 })
 

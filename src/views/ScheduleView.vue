@@ -6,7 +6,7 @@
         <div class="page-title">📋 排班管理</div>
         <div class="page-subtitle">民國 {{ rocYear }} 年 {{ currentMonth }} 月・業務部</div>
       </div>
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      <div class="no-print" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
         <!-- Month Navigation -->
         <div class="month-nav">
           <button class="btn btn-secondary btn-sm" @click="prevMonth">‹</button>
@@ -16,8 +16,12 @@
         <button class="btn btn-secondary btn-sm" @click="goToToday">今天</button>
 
         <!-- Export -->
-        <button class="btn btn-success btn-sm" @click="handleExport">
+        <button class="btn btn-success btn-sm no-print" @click="handleExport">
           📥 匯出 Excel
+        </button>
+        <!-- Print -->
+        <button class="btn btn-secondary btn-sm no-print" @click="handlePrint">
+          🖨 列印 / PDF
         </button>
 
         <!-- Save (supervisor only) -->
@@ -403,8 +407,30 @@
       </div>
     </div>
 
+    <!-- 公告欄 -->
+    <div class="card announce-card" style="margin-top: 16px; padding: 0;">
+      <div class="announce-header" @click="announcePanelOpen = !announcePanelOpen">
+        <div class="announce-header-left">
+          <span class="announce-title">📢 公告欄</span>
+          <span class="announce-subtitle">公司公告・重要通知</span>
+        </div>
+        <span class="collapse-btn">{{ announcePanelOpen ? '▲ 收合' : '▼ 展開' }}</span>
+      </div>
+      <div v-if="announcePanelOpen" class="announce-body">
+        <textarea
+          v-if="authStore.isSupervisor"
+          v-model="announceText"
+          class="announce-textarea"
+          placeholder="輸入公告內容（例：本月注意事項、公司公告…）"
+          rows="4"
+        ></textarea>
+        <div v-else-if="announceText.trim()" class="announce-content">{{ announceText }}</div>
+        <div v-else class="announce-empty">目前無公告</div>
+      </div>
+    </div>
+
     <!-- Legend -->
-    <div class="legend card" style="margin-top: 16px;">
+    <div class="legend card no-print" style="margin-top: 16px;">
       <div class="legend-title">圖例說明</div>
       <div class="legend-items">
         <div class="legend-item">
@@ -466,6 +492,12 @@ const currentDept = ref('sales')
 const saving = ref(false)
 const toasts = ref([])
 const cleaningPanelOpen = ref(true)
+const announcePanelOpen = ref(true)
+
+const announceText = computed({
+  get: () => scheduleStore.announcement,
+  set: (val) => scheduleStore.setAnnouncement(val)
+})
 
 // ── 塗抹模式 ─────────────────────────────────────────────
 const paintMode  = ref(false)
@@ -838,9 +870,14 @@ function handleExport() {
     currentMonth.value,
     holidayStore.holidays,
     '業務部',
-    scheduleStore.cleaningData
+    scheduleStore.cleaningData,
+    scheduleStore.announcement
   )
   showToast('📥 Excel 匯出成功', 'success')
+}
+
+function handlePrint() {
+  window.print()
 }
 
 function getCleaningAssignment(spotId, dateStr) {
@@ -1306,6 +1343,48 @@ onUnmounted(() => {
   font-weight: 700;
   color: var(--primary-light);
 }
+
+/* ── 公告欄 ──────────────────────────────────────────────── */
+.announce-card { overflow: hidden; }
+.announce-header {
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+}
+.announce-header:hover { background: var(--bg-card-hover); }
+.announce-header-left { display: flex; align-items: center; gap: 12px; flex: 1; }
+.announce-title  { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.announce-subtitle { font-size: 12px; color: var(--text-muted); }
+
+.announce-body { padding: 0 18px 18px; }
+.announce-textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  resize: vertical;
+  line-height: 1.7;
+  transition: border-color 0.2s;
+  outline: none;
+}
+.announce-textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,167,175,0.12); }
+.announce-textarea::placeholder { color: var(--text-light); }
+
+.announce-content {
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-primary);
+  padding: 8px 0;
+}
+.announce-empty { font-size: 13px; color: var(--text-muted); padding: 8px 0; }
 
 .legend {
   padding: 14px 20px;

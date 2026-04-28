@@ -26,7 +26,7 @@
             <thead>
               <tr>
                 <th>姓名</th>
-                <th>電子郵件</th>
+                <th>帳號</th>
                 <th>角色</th>
                 <th>部門</th>
                 <th>狀態</th>
@@ -53,7 +53,7 @@
                     {{ u.name }}
                   </div>
                 </td>
-                <td style="font-size: 12px; color: var(--text-secondary);">{{ u.email }}</td>
+                <td style="font-size: 12px; color: var(--text-secondary);">{{ usernameDisplay(u.email) }}</td>
                 <td>
                   <span class="badge" :class="roleBadgeClass(u.role)">{{ roleLabel(u.role) }}</span>
                 </td>
@@ -118,12 +118,12 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">電子郵件 *</label>
+          <label class="form-label">帳號 * <span style="font-size:11px;color:var(--text-muted);">（系統自動加上 @company.com）</span></label>
           <input
             v-model="userForm.email"
-            type="email"
+            type="text"
             class="form-control"
-            placeholder="email@company.com"
+            placeholder="例：john（不需輸入 @company.com）"
             :disabled="!!editingUser"
           />
         </div>
@@ -226,7 +226,7 @@ function openAddUser() {
 
 function openEditUser(u) {
   editingUser.value = u
-  userForm.value = { name: u.name || '', email: u.email || '', password: '', role: u.role || 'employee', department: u.department || 'sales' }
+  userForm.value = { name: u.name || '', email: usernameDisplay(u.email || ''), password: '', role: u.role || 'employee', department: u.department || 'sales' }
   showPwd.value = false
   showUserModal.value = true
 }
@@ -267,7 +267,7 @@ async function handleSaveUser() {
     showToast('請填寫姓名', 'warning'); return
   }
   if (!userForm.value.email.trim()) {
-    showToast('請填寫電子郵件', 'warning'); return
+    showToast('請填寫帳號', 'warning'); return
   }
   if (!editingUser.value && !userForm.value.password.trim()) {
     showToast('請設定密碼', 'warning'); return
@@ -277,21 +277,23 @@ async function handleSaveUser() {
   try {
     let uid
 
+    const fullEmail = resolveEmail(userForm.value.email)
     if (editingUser.value) {
       uid = editingUser.value.id
     } else {
-      uid = await createFirebaseAuthUser(userForm.value.email, userForm.value.password)
+      uid = await createFirebaseAuthUser(fullEmail, userForm.value.password)
     }
 
     await setDoc(doc(db, 'users', uid), {
       name:       userForm.value.name.trim(),
-      email:      userForm.value.email.trim(),
+      email:      fullEmail,
       role:       userForm.value.role,
       department: userForm.value.department,
       active:     true,
     }, { merge: true })
 
-    showToast(editingUser.value ? '✅ 帳號已更新' : `✅ 帳號已建立（${userForm.value.email}）`, 'success')
+    const username = usernameDisplay(fullEmail)
+    showToast(editingUser.value ? '✅ 帳號已更新' : `✅ 帳號已建立（${username}）`, 'success')
     closeModal()
     await fetchUsers()
   } catch (e) {
@@ -311,6 +313,16 @@ async function toggleUserActive(u) {
   } catch (e) {
     showToast('❌ 操作失敗：' + e.message, 'error')
   }
+}
+
+// ── 帳號/Email 轉換工具 ───────────────────────────────────
+function resolveEmail(account) {
+  const t = account.trim()
+  return t.includes('@') ? t : `${t}@company.com`
+}
+function usernameDisplay(email) {
+  if (!email) return '—'
+  return email.endsWith('@company.com') ? email.split('@')[0] : email
 }
 
 // ── Label helpers ────────────────────────────────────────

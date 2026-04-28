@@ -10,7 +10,8 @@ export function exportScheduleToExcel(
   month,
   holidayMap,
   departmentName = '業務部',
-  cleaningData = {}
+  cleaningData = {},
+  announcement = ''
 ) {
   const wb = XLSX.utils.book_new()
   const daysInMonth = new Date(year, month, 0).getDate()
@@ -220,6 +221,18 @@ export function exportScheduleToExcel(
     aoa.push(row)
     rowIdx++
   })
+
+  // ── 公告欄 ────────────────────────────────────────────────
+  if (announcement && announcement.trim()) {
+    aoa.push([])
+    rowIdx++
+    aoa.push(['📢 公告欄'])
+    markStyle(rowIdx, 0, s.sectionHd)
+    rowIdx++
+    aoa.push([announcement.trim()])
+    markStyle(rowIdx, 0, { font: { sz: 11 }, alignment: { horizontal: 'left', vertical: 'top', wrapText: true }, border })
+    rowIdx++
+  }
 
   // ── 建立工作表 ────────────────────────────────────────────
   const ws = XLSX.utils.aoa_to_sheet(aoa)
