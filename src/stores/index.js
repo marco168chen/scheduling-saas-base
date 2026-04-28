@@ -1,0 +1,378 @@
+// ========== 本機試用模式 (Local Demo Mode) ==========
+// 當 Firebase 尚未設定時，使用 localStorage 代替 Firestore
+// 所有資料存在瀏覽器 localStorage，關閉瀏覽器不會消失
+
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import {
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+} from 'firebase/auth'
+import {
+  doc, getDoc, setDoc, collection, getDocs,
+  updateDoc, query, orderBy
+} from 'firebase/firestore'
+import { auth, db } from '../firebase.js'
+import { ROC_HOLIDAYS_2026, HOLIDAYS_DATA_VERSION } from '../utils/holidays.js'
+
+// ── 偵測是否為試用模式 ──────────────────────────────────
+function isDemoMode() {
+  return localStorage.getItem('demoMode') === 'true'
+}
+
+// ── LocalStorage 工具 ───────────────────────────────────
+function lsGet(key, fallback = null) {
+  try {
+    const v = localStorage.getItem(key)
+    return v ? JSON.parse(v) : fallback
+  } catch { return fallback }
+}
+function lsSet(key, val) {
+  localStorage.setItem(key, JSON.stringify(val))
+}
+
+// ── 預設示範員工資料 ─────────────────────────────────────
+const DEMO_EMPLOYEES = [
+  { id: 'emp1', name: '陳大明', shiftGroup: 'shift1', email: 'chen@company.com', department: 'sales', active: true },
+  { id: 'emp2', name: '林小美', shiftGroup: 'shift2', email: 'lin@company.com', department: 'sales', active: true },
+  { id: 'emp3', name: '王志豪', shiftGroup: 'shift1', email: 'wang@company.com', department: 'sales', active: true },
+  { id: 'emp4', name: '張淑芬', shiftGroup: 'shift2', email: 'zhang@company.com', department: 'sales', active: true },
+  { id: 'emp5', name: '李建國', shiftGroup: 'shift3', email: 'li@company.com', department: 'sales', active: true },
+]
+
+// ── 預設示範使用者 ───────────────────────────────────────
+const DEMO_USERS = {
+  admin: { id: 'demo-admin', name: '系統管理員', role: 'admin', department: 'all', email: 'admin@company.com' },
+  supervisor: { id: 'demo-supervisor', name: '業務主管', role: 'supervisor', department: 'sales', email: 'super@company.com' },
+  employee: { id: 'demo-employee', name: '示範員工', role: 'employee', department: 'sales', email: 'emp@company.com' },
+}
+
+// ════════════════════════════════════════════════════════
+// Auth Store
+// ════════════════════════════════════════════════════════
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref(null)
+  const userProfile = ref(null)
+  const loading = ref(true)
+
+  const isAdmin = computed(() => userProfile.value?.role === 'admin')
+  const isSupervisor = computed(() =>
+    userProfile.value?.role === 'admin' || userProfile.value?.role === 'supervisor'
+  )
+  const isEmployee = computed(() => !!userProfile.value)
+
+  function initAuth() {
+    // 如果已是試用模式，直接還原
+    if (isDemoMode()) {
+      const saved = lsGet('demoUser')
+      if (saved) {
+        user.value = { uid: saved.id }
+        userProfile.value = saved
+      }
+      loading.value = false
+      return Promise.resolve()
+    }
+
+    return new Promise((resolve) => {
+      onAuthStateChanged(auth, async (firebaseUser) => {
+        user.value = firebaseUser
+        if (firebaseUser) {
+          await fetchUserProfile(firebaseUser.uid)
+        } else {
+          userProfile.value = null
+        }
+        loading.value = false
+        resolve()
+      })
+    })
+  }
+
+  async function fetchUserProfile(uid) {
+    try {
+      const docRef = doc(db, 'users', uid)
+      const docSnap = await getDoc(docRef)
+      if (docSnap.exists()) {
+        userProfile.value = { id: uid, ...docSnap.data() }
+      }
+    } catch (e) {
+      console.error('取得使用者資料失敗', e)
+    }
+  }
+
+  // Firebase 登入
+  async function login(email, password) {
+    const result = await signInWithEmailAndPassword(auth, email, password)
+    await fetchUserProfile(result.user.uid)
+    return result
+  }
+
+  // ★ 試用模式登入
+  function demoLogin(role = 'admin') {
+    const profile = DEMO_USERS[role] || DEMO_USERS.admin
+    localStorage.setItem('demoMode', 'true')
+    lsSet('demoUser', profile)
+    user.value = { uid: profile.id }
+    userProfile.value = profile
+    loading.value = false
+
+    // 初始化示範員工（只在第一次）
+    if (!lsGet('employees_sales')) {
+      lsSet('employees_sales', DEMO_EMPLOYEES)
+    }
+    // 初始化 2026 假日
+    if (!lsGet('holidays_2026')) {
+      const hMap = {}
+      ROC_HOLIDAYS_2026.forEach(h => { hMap[h.date] = { name: h.name, type: h.type } })
+      lsSet('holidays_2026', hMap)
+    }
+  }
+
+  async function logout() {
+    if (isDemoMode()) {
+      localStorage.removeItem('demoMode')
+      localStorage.removeItem('demoUser')
+    } else {
+      await signOut(auth)
+    }
+    user.value = null
+    userProfile.value = null
+  }
+
+  return {
+    user, userProfile, loading,
+    isAdmin, isSupervisor, isEmployee,
+    initAuth, login, demoLogin, logout, fetchUserProfile,
+    isDemoMode: computed(() => isDemoMode())
+  }
+})
+
+// ════════════════════════════════════════════════════════
+// Employee Store
+// ════════════════════════════════════════════════════════
+export const useEmployeeStore = defineStore('employees', () => {
+  const employees = ref([])
+  const loading = ref(false)
+
+  async function fetchEmployees(department = 'sales') {
+    loading.value = true
+    try {
+      if (isDemoMode()) {
+        employees.value = (lsGet(`employees_${department}`) || []).filter(e => e.active !== false)
+      } else {
+        const q = query(collection(db, 'employees'), orderBy('name'))
+        const snapshot = await getDocs(q)
+        employees.value = snapshot.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .filter(e => e.department === department && e.active !== false)
+      }
+    } catch (e) {
+      console.error('取得員工資料失敗', e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function addEmployee(data) {
+    if (isDemoMode()) {
+      const key = `employees_${data.department}`
+      const list = lsGet(key) || []
+      const newEmp = { ...data, id: 'emp_' + Date.now(), active: true, createdAt: new Date().toISOString() }
+      list.push(newEmp)
+      lsSet(key, list)
+      await fetchEmployees(data.department)
+    } else {
+      const docRef = doc(collection(db, 'employees'))
+      await setDoc(docRef, { ...data, active: true, createdAt: new Date() })
+      await fetchEmployees(data.department)
+    }
+  }
+
+  async function updateEmployee(id, data) {
+    if (isDemoMode()) {
+      // Find which department key
+      for (const dept of ['sales', 'service', 'management']) {
+        const key = `employees_${dept}`
+        const list = lsGet(key) || []
+        const idx = list.findIndex(e => e.id === id)
+        if (idx !== -1) {
+          list[idx] = { ...list[idx], ...data }
+          lsSet(key, list)
+          break
+        }
+      }
+      await fetchEmployees()
+    } else {
+      await updateDoc(doc(db, 'employees', id), data)
+      await fetchEmployees()
+    }
+  }
+
+  async function deleteEmployee(id) {
+    if (isDemoMode()) {
+      for (const dept of ['sales', 'service', 'management']) {
+        const key = `employees_${dept}`
+        const list = lsGet(key) || []
+        const idx = list.findIndex(e => e.id === id)
+        if (idx !== -1) {
+          list[idx].active = false
+          lsSet(key, list)
+          break
+        }
+      }
+      await fetchEmployees()
+    } else {
+      await updateDoc(doc(db, 'employees', id), { active: false })
+      await fetchEmployees()
+    }
+  }
+
+  return { employees, loading, fetchEmployees, addEmployee, updateEmployee, deleteEmployee }
+})
+
+// ════════════════════════════════════════════════════════
+// Schedule Store
+// ════════════════════════════════════════════════════════
+export const useScheduleStore = defineStore('schedule', () => {
+  const scheduleData = ref({})
+  const loading = ref(false)
+
+  async function fetchSchedule(year, month, department = 'sales') {
+    loading.value = true
+    try {
+      if (isDemoMode()) {
+        const key = `schedule_${department}_${year}_${month}`
+        scheduleData.value = lsGet(key) || {}
+      } else {
+        const docId = `${department}_${year}_${month}`
+        const docRef = doc(db, 'schedules', docId)
+        const docSnap = await getDoc(docRef)
+        scheduleData.value = docSnap.exists() ? (docSnap.data().data || {}) : {}
+      }
+    } catch (e) {
+      console.error('取得排班資料失敗', e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function saveSchedule(year, month, department = 'sales') {
+    if (isDemoMode()) {
+      const key = `schedule_${department}_${year}_${month}`
+      lsSet(key, scheduleData.value)
+    } else {
+      const docId = `${department}_${year}_${month}`
+      await setDoc(doc(db, 'schedules', docId), {
+        data: scheduleData.value,
+        updatedAt: new Date(),
+        department, year, month
+      })
+    }
+  }
+
+  function setShift(employeeId, dateStr, shiftId) {
+    if (!scheduleData.value[employeeId]) scheduleData.value[employeeId] = {}
+    scheduleData.value[employeeId][dateStr] = shiftId
+  }
+
+  function getShift(employeeId, dateStr) {
+    return scheduleData.value[employeeId]?.[dateStr] || ''
+  }
+
+  return { scheduleData, loading, fetchSchedule, saveSchedule, setShift, getShift }
+})
+
+// ════════════════════════════════════════════════════════
+// Holiday Store
+// ════════════════════════════════════════════════════════
+export const useHolidayStore = defineStore('holidays', () => {
+  const holidays = ref({})
+  const loading = ref(false)
+
+  async function fetchHolidays(year) {
+    loading.value = true
+    try {
+      if (isDemoMode()) {
+        holidays.value = lsGet(`holidays_${year}`) || {}
+      } else {
+        const docRef = doc(db, 'holidays', String(year))
+        const docSnap = await getDoc(docRef)
+        holidays.value = docSnap.exists() ? (docSnap.data().data || {}) : {}
+      }
+    } catch (e) {
+      console.error('取得假日資料失敗', e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function initHolidays(year, defaultHolidays) {
+    const versionKey = `holidays_version_${year}`
+    const dataKey = `holidays_${year}`
+
+    if (isDemoMode()) {
+      const storedVersion = localStorage.getItem(versionKey)
+      // 如果版本號不符（或沒有），強制重新初始化
+      if (storedVersion !== HOLIDAYS_DATA_VERSION || !lsGet(dataKey)) {
+        const data = {}
+        defaultHolidays.forEach(h => { data[h.date] = { name: h.name, type: h.type } })
+        lsSet(dataKey, data)
+        localStorage.setItem(versionKey, HOLIDAYS_DATA_VERSION)
+        holidays.value = data
+        console.log(`[假日] 已更新至版本 ${HOLIDAYS_DATA_VERSION}`)
+      } else {
+        holidays.value = lsGet(dataKey)
+      }
+    } else {
+      const docRef = doc(db, 'holidays', String(year))
+      const docSnap = await getDoc(docRef)
+      if (!docSnap.exists()) {
+        const data = {}
+        defaultHolidays.forEach(h => { data[h.date] = { name: h.name, type: h.type } })
+        await setDoc(docRef, { data, year, version: HOLIDAYS_DATA_VERSION })
+        holidays.value = data
+      } else {
+        // 如果 Firestore 資料版本舊，更新它
+        const saved = docSnap.data()
+        if (saved.version !== HOLIDAYS_DATA_VERSION) {
+          const data = {}
+          defaultHolidays.forEach(h => { data[h.date] = { name: h.name, type: h.type } })
+          await setDoc(docRef, { data, year, version: HOLIDAYS_DATA_VERSION })
+          holidays.value = data
+          console.log(`[假日] Firestore 已更新至版本 ${HOLIDAYS_DATA_VERSION}`)
+        }
+      }
+    }
+  }
+
+  async function addHoliday(dateStr, name, type = 'custom') {
+    holidays.value[dateStr] = { name, type }
+    const year = dateStr.substring(0, 4)
+    if (isDemoMode()) {
+      lsSet(`holidays_${year}`, holidays.value)
+    } else {
+      await updateDoc(doc(db, 'holidays', year), { [`data.${dateStr}`]: { name, type } })
+    }
+  }
+
+  async function removeHoliday(dateStr) {
+    delete holidays.value[dateStr]
+    const year = dateStr.substring(0, 4)
+    if (isDemoMode()) {
+      lsSet(`holidays_${year}`, holidays.value)
+    } else {
+      const docRef = doc(db, 'holidays', year)
+      const snap = await getDoc(docRef)
+      if (snap.exists()) {
+        const data = snap.data().data || {}
+        delete data[dateStr]
+        await setDoc(docRef, { data, year: parseInt(year) })
+      }
+    }
+  }
+
+  function isHoliday(dateStr) { return !!holidays.value[dateStr] }
+  function getHoliday(dateStr) { return holidays.value[dateStr] || null }
+
+  return { holidays, loading, fetchHolidays, initHolidays, addHoliday, removeHoliday, isHoliday, getHoliday }
+})
