@@ -1,5 +1,5 @@
 import XLSX from 'xlsx-js-style'
-import { SHIFT_TYPES, CLEANING_SPOTS } from './scheduleRules.js'
+import { SHIFT_TYPES } from './scheduleRules.js'
 import { WEEKDAY_NAMES, toROCYear } from './holidays.js'
 
 // 匯出排班表為 Excel（排班 + 清潔/電瓶胎壓，同一頁）
@@ -10,6 +10,7 @@ export function exportScheduleToExcel(
   month,
   holidayMap,
   departmentName = '業務部',
+  cleaningAreas = [],
   cleaningData = {},
   announcement = ''
 ) {
@@ -50,16 +51,8 @@ export function exportScheduleToExcel(
     nameCell:  { font: { sz: 9 }, alignment: leftAlign, border },
     statCell:  { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'F0F9F0' } }, alignment: centerAlign, border },
     sectionHd: { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'E8D5F0' } }, alignment: leftAlign },
-    // Cleaning section – same pattern but purple tint
     cleanHead: { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: centerAlign, border },
-    cleanDayNum:   { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: centerAlign, border },
-    cleanDayNumWE: { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3CD' } }, alignment: centerAlign, border },
-    cleanDayNumHol:{ font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFD9D9' } }, alignment: centerAlign, border },
-    cleanDayWk:    { font: { sz: 9, color: { rgb: '7A5FA0' } }, fill: { patternType: 'solid', fgColor: { rgb: 'F5EFFD' } }, alignment: centerAlign, border },
-    cleanDayWkSat: { font: { sz: 9, color: { rgb: 'B45309' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FEF9EE' } }, alignment: centerAlign, border },
-    cleanDayWkSun: { font: { sz: 9, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3F3' } }, alignment: centerAlign, border },
-    cleanDayWkHol: { font: { sz: 9, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFE8E8' } }, alignment: centerAlign, border },
-    cleanCell: { font: { sz: 8 }, alignment: centerAlign, border },
+    cleanCell: { font: { sz: 9 }, alignment: leftAlign, border },
     summHead:  { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF9C4' } }, alignment: centerAlign, border },
   }
 
@@ -72,22 +65,15 @@ export function exportScheduleToExcel(
     styleMap[r][c] = style
   }
 
-  function dayNumStyle(date, isClean = false) {
+  function dayNumStyle(date) {
     const isHol = !!holidayMap[formatDate(date)]
     const dow = date.getDay()
-    if (isClean) return isHol ? s.cleanDayNumHol : (dow === 0 || dow === 6) ? s.cleanDayNumWE : s.cleanDayNum
     return isHol ? s.dayNumHol : (dow === 0 || dow === 6) ? s.dayNumWE : s.dayNum
   }
 
-  function dayWkStyle(date, isClean = false) {
+  function dayWkStyle(date) {
     const isHol = !!holidayMap[formatDate(date)]
     const dow = date.getDay()
-    if (isClean) {
-      if (isHol) return s.cleanDayWkHol
-      if (dow === 0) return s.cleanDayWkSun
-      if (dow === 6) return s.cleanDayWkSat
-      return s.cleanDayWk
-    }
     if (isHol) return s.dayWkHol
     if (dow === 0) return s.dayWkSun
     if (dow === 6) return s.dayWkSat
@@ -179,45 +165,27 @@ export function exportScheduleToExcel(
     rowIdx++
   })
 
-  // ── 清潔 & 電瓶胎壓排班 ──────────────────────────────────
+  // ── 清掃區域分配 ─────────────────────────────────────────
   aoa.push([])
   rowIdx++
 
-  aoa.push(['🧹  清潔 & 電瓶胎壓排班'])
+  aoa.push(['🧹  清掃區域分配'])
   markStyle(rowIdx, 0, s.sectionHd)
   rowIdx++
 
-  // 清潔欄位標頭：第1列 區域名稱 + 日期數字
-  const cleanNumRow = ['清掃區域 / 項目']
+  // 標頭列
+  aoa.push(['清掃區域', '負責人'])
   markStyle(rowIdx, 0, s.cleanHead)
-  days.forEach((date, i) => {
-    cleanNumRow.push(date.getDate())
-    markStyle(rowIdx, 1 + i, dayNumStyle(date, true))
-  })
-  aoa.push(cleanNumRow)
+  markStyle(rowIdx, 1, s.cleanHead)
   rowIdx++
 
-  // 清潔欄位標頭：第2列 星期名稱
-  const cleanWkRow = ['']
-  days.forEach((date, i) => {
-    cleanWkRow.push(WEEKDAY_NAMES[date.getDay()])
-    markStyle(rowIdx, 1 + i, dayWkStyle(date, true))
-  })
-  aoa.push(cleanWkRow)
-  rowIdx++
-
-  // 清潔區域列
-  CLEANING_SPOTS.forEach(spot => {
-    const row = [spot.name]
+  // 每個區域一行
+  cleaningAreas.forEach(area => {
+    const empId = cleaningData[area.id] || ''
+    const emp = employees.find(e => e.id === empId)
+    aoa.push([area.name, emp ? emp.name : '未指派'])
     markStyle(rowIdx, 0, s.nameCell)
-    days.forEach((date, i) => {
-      const dateStr = formatDate(date)
-      const empId = cleaningData[spot.id]?.[dateStr] || ''
-      const emp = employees.find(e => e.id === empId)
-      row.push(emp ? emp.name : '')
-      markStyle(rowIdx, 1 + i, s.cleanCell)
-    })
-    aoa.push(row)
+    markStyle(rowIdx, 1, s.cleanCell)
     rowIdx++
   })
 

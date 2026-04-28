@@ -11,7 +11,7 @@ import {
 } from 'firebase/auth'
 import {
   doc, getDoc, setDoc, collection, getDocs,
-  updateDoc, query, orderBy
+  updateDoc, deleteDoc, query, orderBy
 } from 'firebase/firestore'
 import { auth, db } from '../firebase.js'
 import { ROC_HOLIDAYS_2026, HOLIDAYS_DATA_VERSION } from '../utils/holidays.js'
@@ -288,13 +288,12 @@ export const useScheduleStore = defineStore('schedule', () => {
     return scheduleData.value[employeeId]?.[dateStr] || ''
   }
 
-  function setCleaningAssignment(spotId, dateStr, empId) {
-    if (!cleaningData.value[spotId]) cleaningData.value[spotId] = {}
-    cleaningData.value[spotId][dateStr] = empId
+  function setCleaningAssignment(areaId, empId) {
+    cleaningData.value[areaId] = empId
   }
 
-  function getCleaningAssignment(spotId, dateStr) {
-    return cleaningData.value[spotId]?.[dateStr] || ''
+  function getCleaningAssignment(areaId) {
+    return cleaningData.value[areaId] || ''
   }
 
   return {
@@ -399,4 +398,81 @@ export const useHolidayStore = defineStore('holidays', () => {
   function getHoliday(dateStr) { return holidays.value[dateStr] || null }
 
   return { holidays, loading, fetchHolidays, initHolidays, addHoliday, removeHoliday, isHoliday, getHoliday }
+})
+
+// ════════════════════════════════════════════════════════
+// Cleaning Area Store
+// ════════════════════════════════════════════════════════
+const DEFAULT_CLEANING_AREAS = [
+  { id: 'area_1', name: '展廳地面', order: 0 },
+  { id: 'area_2', name: '廁所', order: 1 },
+  { id: 'area_3', name: '展示車清潔', order: 2 },
+  { id: 'area_4', name: '休息室', order: 3 },
+  { id: 'area_5', name: '停車場', order: 4 },
+]
+
+export const useCleaningAreaStore = defineStore('cleaningAreas', () => {
+  const areas = ref([])
+  const loading = ref(false)
+
+  async function fetchAreas() {
+    loading.value = true
+    try {
+      if (isDemoMode()) {
+        const saved = lsGet('cleaningAreas')
+        if (saved) {
+          areas.value = saved
+        } else {
+          areas.value = DEFAULT_CLEANING_AREAS
+          lsSet('cleaningAreas', DEFAULT_CLEANING_AREAS)
+        }
+      } else {
+        const q = query(collection(db, 'cleaningAreas'), orderBy('order'))
+        const snapshot = await getDocs(q)
+        areas.value = snapshot.docs.map(d => ({ id: d.id, ...d.data() }))
+      }
+    } catch (e) {
+      console.error('取得清掃區域失敗', e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function addArea(name) {
+    const order = areas.value.length
+    if (isDemoMode()) {
+      const newArea = { id: 'area_' + Date.now(), name: name.trim(), order }
+      const list = [...areas.value, newArea]
+      lsSet('cleaningAreas', list)
+      areas.value = list
+    } else {
+      const docRef = doc(collection(db, 'cleaningAreas'))
+      await setDoc(docRef, { name: name.trim(), order })
+      await fetchAreas()
+    }
+  }
+
+  async function updateArea(id, name) {
+    if (isDemoMode()) {
+      const list = areas.value.map(a => a.id === id ? { ...a, name: name.trim() } : a)
+      lsSet('cleaningAreas', list)
+      areas.value = list
+    } else {
+      await updateDoc(doc(db, 'cleaningAreas', id), { name: name.trim() })
+      areas.value = areas.value.map(a => a.id === id ? { ...a, name: name.trim() } : a)
+    }
+  }
+
+  async function removeArea(id) {
+    if (isDemoMode()) {
+      const list = areas.value.filter(a => a.id !== id)
+      lsSet('cleaningAreas', list)
+      areas.value = list
+    } else {
+      await deleteDoc(doc(db, 'cleaningAreas', id))
+      areas.value = areas.value.filter(a => a.id !== id)
+    }
+  }
+
+  return { areas, loading, fetchAreas, addArea, updateArea, removeArea }
 })
