@@ -22,7 +22,6 @@ export function exportScheduleToExcel(
   }
 
   const rocYear = toROCYear(year)
-  const STAT_COLS = ['上班日', '休假日', '請假日', '🌈假日上班']
 
   // ── Styles ───────────────────────────────────────────────
   const border = {
@@ -94,10 +93,6 @@ export function exportScheduleToExcel(
     numRow.push(date.getDate())
     markStyle(rowIdx, 1 + i, dayNumStyle(date))
   })
-  STAT_COLS.forEach((col, i) => {
-    numRow.push(col)
-    markStyle(rowIdx, 1 + days.length + i, s.statHead)
-  })
   aoa.push(numRow)
   rowIdx++
 
@@ -106,10 +101,6 @@ export function exportScheduleToExcel(
   days.forEach((date, i) => {
     wkRow.push(WEEKDAY_NAMES[date.getDay()])
     markStyle(rowIdx, 1 + i, dayWkStyle(date))
-  })
-  STAT_COLS.forEach((_, i) => {
-    wkRow.push('')
-    markStyle(rowIdx, 1 + days.length + i, s.statHead)
   })
   aoa.push(wkRow)
   rowIdx++
@@ -139,9 +130,6 @@ export function exportScheduleToExcel(
         leave++
       }
     })
-
-    row.push(work, off, leave, holidayWork)
-    STAT_COLS.forEach((_, i) => markStyle(rowIdx, 1 + days.length + i, s.statCell))
 
     statsMap[emp.id] = { work, off, leave, holidayWork }
     aoa.push(row)
@@ -216,7 +204,6 @@ export function exportScheduleToExcel(
   ws['!cols'] = [
     { wch: 9 },   // 姓名/清掃區域
     ...days.map(() => ({ wch: 2.8 })), // 日期（窄欄）
-    { wch: 5.5 }, { wch: 5.5 }, { wch: 5.5 }, { wch: 7 }, // 統計欄
   ]
 
   // 列高
