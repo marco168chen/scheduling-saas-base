@@ -259,68 +259,121 @@
     </div>
 
     <!-- 清潔 & 電瓶胎壓排班 -->
-    <div class="card" style="margin-top: 16px; padding: 0;">
-      <div
-        class="cleaning-panel-header"
-        @click="cleaningPanelOpen = !cleaningPanelOpen"
-        style="cursor:pointer; padding: 14px 18px; display:flex; align-items:center; gap:10px; user-select:none;"
-      >
-        <span style="font-size:14px; font-weight:600;">🧹 清潔 & 電瓶胎壓排班</span>
-        <span style="font-size:12px; color:var(--text-muted);">展廳清潔、電瓶胎壓量測人員安排</span>
-        <span style="margin-left:auto; font-size:12px; color:var(--text-muted);">{{ cleaningPanelOpen ? '▲ 收合' : '▼ 展開' }}</span>
+    <div class="card cleaning-card" style="margin-top: 16px; padding: 0;">
+
+      <!-- Section Header -->
+      <div class="cleaning-header" @click="cleaningPanelOpen = !cleaningPanelOpen">
+        <div class="cleaning-header-left">
+          <span class="cleaning-title">🧹 清潔 & 電瓶胎壓排班</span>
+          <span class="cleaning-subtitle">展廳清潔・電瓶胎壓量測人員安排</span>
+        </div>
+        <span class="collapse-btn">{{ cleaningPanelOpen ? '▲ 收合' : '▼ 展開' }}</span>
       </div>
 
-      <div v-if="cleaningPanelOpen" class="schedule-grid-container" style="border-top: 1px solid var(--border-light);">
-        <table class="schedule-table">
-          <thead>
-            <tr>
-              <th class="col-name" style="min-width:120px;">清掃區域 / 項目</th>
-              <th
-                v-for="day in monthDays"
-                :key="day.dateStr"
-                :class="['col-day', { 'is-weekend': day.isWeekend }, { 'is-holiday': day.isHoliday }, { 'is-today': day.isToday }]"
-              >
-                <div class="day-num">{{ day.date }}</div>
-                <div class="day-week" :class="{ 'day-sun': day.dayOfWeek === 0, 'day-sat': day.dayOfWeek === 6 }">
-                  {{ weekNames[day.dayOfWeek] }}
-                </div>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="spot in CLEANING_SPOTS" :key="spot.id" class="employee-row">
-              <td class="col-name" style="min-width:120px;">
-                <span style="font-size:12px; font-weight:500;">{{ spot.name }}</span>
-              </td>
-              <td
-                v-for="day in monthDays"
-                :key="day.dateStr"
-                :class="['col-day', 'cell', { 'is-weekend': day.isWeekend }, { 'is-holiday': day.isHoliday }, { 'is-today': day.isToday }]"
-              >
-                <!-- 主管可編輯 -->
-                <div v-if="authStore.isSupervisor" class="cell-edit">
-                  <select
-                    :value="getCleaningAssignment(spot.id, day.dateStr)"
-                    @change="onCleaningChange(spot.id, day.dateStr, $event.target.value)"
-                    class="shift-select cleaning-select"
-                  >
-                    <option value="">－</option>
-                    <option v-for="emp in employees" :key="emp.id" :value="emp.id">
-                      {{ emp.name }}
-                    </option>
-                  </select>
-                </div>
-                <!-- 員工唯讀 -->
-                <div v-else class="cell-view">
-                  <span v-if="getCleaningAssignment(spot.id, day.dateStr)" style="font-size:10px; font-weight:500;">
-                    {{ getCleaningEmpName(spot.id, day.dateStr) }}
-                  </span>
-                  <span v-else class="cell-empty">－</span>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-if="cleaningPanelOpen">
+
+        <!-- Paint Mode Toolbar (主管限定) -->
+        <div v-if="authStore.isSupervisor" class="paint-toolbar">
+          <button :class="['paint-mode-btn', { active: paintMode }]" @click="togglePaintMode">
+            {{ paintMode ? '🖌 塗抹中' : '🖌 塗抹模式' }}
+          </button>
+
+          <transition name="fade-slide">
+            <div v-if="paintMode" class="paint-palette">
+              <span class="paint-label">選人員：</span>
+              <button
+                v-for="(emp, idx) in employees"
+                :key="emp.id"
+                class="paint-chip"
+                :class="{ selected: paintEmpId === emp.id }"
+                :style="{
+                  background: CHIP_COLORS[idx % CHIP_COLORS.length].bg,
+                  color: CHIP_COLORS[idx % CHIP_COLORS.length].color,
+                  borderColor: paintEmpId === emp.id ? CHIP_COLORS[idx % CHIP_COLORS.length].color : 'transparent'
+                }"
+                @click="paintEmpId = emp.id"
+              >{{ emp.name }}</button>
+              <button
+                class="paint-chip erase-chip"
+                :class="{ selected: paintEmpId === '' }"
+                @click="paintEmpId = ''"
+              >🗑 清除</button>
+              <span class="paint-hint">點擊或拖曳格子快速填入</span>
+            </div>
+          </transition>
+        </div>
+
+        <!-- Cleaning Grid -->
+        <div
+          class="schedule-grid-container"
+          :class="{ 'is-painting': paintMode && authStore.isSupervisor }"
+          style="border-top: 1px solid var(--border-light);"
+          @mouseleave="stopPaint"
+          @touchmove.prevent="handleTouchMove"
+        >
+          <table class="schedule-table">
+            <thead>
+              <tr>
+                <th class="col-name col-spot">區域 / 項目</th>
+                <th
+                  v-for="day in monthDays"
+                  :key="day.dateStr"
+                  :class="['col-day', { 'is-weekend': day.isWeekend }, { 'is-holiday': day.isHoliday }, { 'is-today': day.isToday }]"
+                >
+                  <div class="day-num">{{ day.date }}</div>
+                  <div class="day-week" :class="{ 'day-sun': day.dayOfWeek === 0, 'day-sat': day.dayOfWeek === 6 }">{{ weekNames[day.dayOfWeek] }}</div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="spot in CLEANING_SPOTS" :key="spot.id">
+                <td class="col-name col-spot">
+                  <span class="spot-name">{{ spot.name }}</span>
+                </td>
+                <td
+                  v-for="day in monthDays"
+                  :key="day.dateStr"
+                  :data-spot-id="spot.id"
+                  :data-date-str="day.dateStr"
+                  :class="['col-day', 'clean-cell',
+                    { 'is-weekend': day.isWeekend },
+                    { 'is-holiday': day.isHoliday },
+                    { 'is-today': day.isToday },
+                    { 'paint-ready': paintMode && authStore.isSupervisor },
+                    { 'has-person': !!getCleaningAssignment(spot.id, day.dateStr) }
+                  ]"
+                  @mousedown.prevent="startPaint(spot.id, day.dateStr)"
+                  @mouseover="onCellOver(spot.id, day.dateStr)"
+                  @touchstart.prevent="startPaint(spot.id, day.dateStr)"
+                >
+                  <!-- 主管 & 非塗抹模式：下拉 -->
+                  <div v-if="authStore.isSupervisor && !paintMode" class="clean-dropdown">
+                    <select
+                      :value="getCleaningAssignment(spot.id, day.dateStr)"
+                      @change="onCleaningChange(spot.id, day.dateStr, $event.target.value)"
+                      class="clean-select"
+                    >
+                      <option value="">－</option>
+                      <option v-for="emp in employees" :key="emp.id" :value="emp.id">{{ emp.name }}</option>
+                    </select>
+                  </div>
+                  <!-- 塗抹模式 / 員工唯讀：彩色名牌 -->
+                  <div v-else class="clean-chip-wrap">
+                    <span
+                      v-if="getCleaningAssignment(spot.id, day.dateStr)"
+                      class="person-chip"
+                      :style="{
+                        background: getEmpColor(getCleaningAssignment(spot.id, day.dateStr)).bg,
+                        color: getEmpColor(getCleaningAssignment(spot.id, day.dateStr)).color,
+                      }"
+                    >{{ getEmpShort(getCleaningAssignment(spot.id, day.dateStr)) }}</span>
+                    <span v-else class="cell-dot">·</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -369,7 +422,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore, useScheduleStore, useEmployeeStore, useHolidayStore } from '../stores/index.js'
 import { SHIFT_TYPES, validateSchedule, CLEANING_SPOTS } from '../utils/scheduleRules.js'
 import { formatDate, toROCYear, WEEKDAY_NAMES, ROC_HOLIDAYS_2026, buildHolidayMap } from '../utils/holidays.js'
@@ -387,6 +440,59 @@ const currentDept = ref('sales')
 const saving = ref(false)
 const toasts = ref([])
 const cleaningPanelOpen = ref(false)
+
+// ── 塗抹模式 ─────────────────────────────────────────────
+const paintMode  = ref(false)
+const paintEmpId = ref('')      // '' = 清除模式
+const isPainting = ref(false)
+
+const CHIP_COLORS = [
+  { bg: '#DBEAFE', color: '#1E40AF' },
+  { bg: '#D1FAE5', color: '#065F46' },
+  { bg: '#FEF3C7', color: '#92400E' },
+  { bg: '#FCE7F3', color: '#9D174D' },
+  { bg: '#EDE9FE', color: '#5B21B6' },
+  { bg: '#FFEDD5', color: '#9A3412' },
+  { bg: '#CFFAFE', color: '#155E75' },
+  { bg: '#FEE2E2', color: '#991B1B' },
+]
+
+function getEmpColor(empId) {
+  const idx = employees.value.findIndex(e => e.id === empId)
+  return CHIP_COLORS[Math.max(idx, 0) % CHIP_COLORS.length]
+}
+
+function getEmpShort(empId) {
+  return employees.value.find(e => e.id === empId)?.name?.slice(0, 2) || ''
+}
+
+function togglePaintMode() {
+  paintMode.value = !paintMode.value
+  if (!paintMode.value) { paintEmpId.value = ''; isPainting.value = false }
+}
+
+function startPaint(spotId, dateStr) {
+  if (!authStore.isSupervisor) return
+  isPainting.value = true
+  scheduleStore.setCleaningAssignment(spotId, dateStr, paintEmpId.value)
+}
+
+function onCellOver(spotId, dateStr) {
+  if (!isPainting.value || !authStore.isSupervisor) return
+  scheduleStore.setCleaningAssignment(spotId, dateStr, paintEmpId.value)
+}
+
+function stopPaint() { isPainting.value = false }
+
+function handleTouchMove(event) {
+  if (!isPainting.value || !authStore.isSupervisor) return
+  event.preventDefault()
+  const touch = event.touches[0]
+  const cell = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('[data-spot-id]')
+  if (cell?.dataset.spotId && cell?.dataset.dateStr) {
+    scheduleStore.setCleaningAssignment(cell.dataset.spotId, cell.dataset.dateStr, paintEmpId.value)
+  }
+}
 
 // 快速標記休假相關
 const leavePanelOpen = ref(true)
@@ -693,9 +799,13 @@ function showToast(message, type = 'info') {
 }
 
 onMounted(async () => {
+  document.addEventListener('mouseup', stopPaint)
   await loadData()
-  // Init 2026 holidays if not exists
   await holidayStore.initHolidays(2026, ROC_HOLIDAYS_2026)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('mouseup', stopPaint)
 })
 </script>
 
@@ -947,10 +1057,155 @@ onMounted(async () => {
 }
 .cell-empty { color: var(--text-muted); font-size: 12px; }
 
-.cleaning-select {
-  width: 50px;
-  font-size: 10px;
+/* ── 清潔排班區 ───────────────────────────────────────── */
+.cleaning-card { overflow: hidden; }
+
+.cleaning-header {
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
 }
+.cleaning-header:hover { background: var(--bg-card-hover); }
+.cleaning-header-left { display: flex; align-items: center; gap: 12px; flex: 1; }
+.cleaning-title  { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.cleaning-subtitle { font-size: 12px; color: var(--text-muted); }
+.collapse-btn { font-size: 12px; color: var(--text-muted); margin-left: auto; }
+
+/* Paint Toolbar */
+.paint-toolbar {
+  padding: 10px 16px;
+  background: var(--bg-card-hover);
+  border-bottom: 1px solid var(--border-light);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.paint-mode-btn {
+  flex-shrink: 0;
+  padding: 6px 16px;
+  border-radius: 20px;
+  border: 2px solid var(--primary);
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.paint-mode-btn.active {
+  background: var(--primary);
+  color: white;
+  animation: paintPulse 1.8s infinite;
+}
+.paint-mode-btn:hover:not(.active) { background: var(--primary-bg); }
+
+@keyframes paintPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0,167,175,0.35); }
+  50%       { box-shadow: 0 0 0 7px rgba(0,167,175,0); }
+}
+
+.paint-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.paint-label { font-size: 12px; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+
+.paint-chip {
+  padding: 4px 12px;
+  border-radius: 20px;
+  border: 2px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.1s;
+  white-space: nowrap;
+}
+.paint-chip.selected {
+  border-color: currentColor;
+  transform: scale(1.06);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+}
+.erase-chip { background: #F5F5F5; color: #757575; }
+.erase-chip.selected { background: #FFEBEE; color: #C62828; border-color: #C62828 !important; }
+.paint-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-style: italic;
+  align-self: center;
+}
+
+/* Transitions */
+.fade-slide-enter-active { transition: all 0.2s ease; }
+.fade-slide-leave-active { transition: all 0.15s ease; }
+.fade-slide-enter-from, .fade-slide-leave-to { opacity: 0; transform: translateX(-8px); }
+
+/* Painting grid */
+.is-painting { cursor: crosshair; user-select: none; touch-action: none; }
+.is-painting .clean-cell { cursor: crosshair; }
+
+/* Clean cells */
+.clean-cell {
+  padding: 2px !important;
+  height: 38px;
+  position: relative;
+}
+.paint-ready:hover { background: rgba(0,167,175,0.1) !important; }
+.paint-ready.has-person:hover { filter: brightness(0.92); }
+
+.clean-dropdown, .clean-chip-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: 100%;
+}
+.clean-select {
+  width: 50px;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 10px;
+  text-align: center;
+  cursor: pointer;
+  padding: 0 2px;
+  font-family: inherit;
+  appearance: none;
+  transition: border-color 0.15s;
+}
+.clean-select:hover { border-color: var(--primary-light); }
+
+.person-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  min-width: 28px;
+  transition: transform 0.1s;
+}
+.paint-ready .person-chip:hover { transform: scale(1.1); }
+.cell-dot { color: var(--border); font-size: 18px; line-height: 1; }
+
+.col-spot {
+  min-width: 110px !important;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+.spot-name { font-size: 11px; font-weight: 500; }
 
 .work-count {
   font-size: 13px;
