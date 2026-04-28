@@ -3,22 +3,21 @@
     <div class="page-header">
       <div>
         <div class="page-title">⚙️ 系統設定</div>
-        <div class="page-subtitle">帳號管理・權限設定</div>
+        <div class="page-subtitle">帳號管理・系統資訊</div>
       </div>
-      <button class="btn btn-primary" @click="showAddUser = true">+ 新增帳號</button>
+      <button v-if="activeTab === 'users'" class="btn btn-primary" @click="openAddUser">+ 新增帳號</button>
     </div>
 
-    <!-- Tabs -->
+    <!-- Tabs：只顯示帳號管理 & 系統資訊 -->
     <div class="tabs">
       <button :class="['tab', { active: activeTab === 'users' }]" @click="activeTab = 'users'">帳號管理</button>
-      <button :class="['tab', { active: activeTab === 'info' }]" @click="activeTab = 'info'">系統資訊</button>
-      <button :class="['tab', { active: activeTab === 'firebase' }]" @click="activeTab = 'firebase'">Firebase 設定</button>
+      <button :class="['tab', { active: activeTab === 'info'  }]" @click="activeTab = 'info'">系統資訊</button>
     </div>
 
-    <!-- Users Tab -->
+    <!-- ── 帳號管理 Tab ────────────────────────────────── -->
     <div v-if="activeTab === 'users'">
-      <div class="alert alert-info" style="margin-bottom: 16px;">
-        ℹ️ 新增帳號後，請告知員工使用該帳號登入。初始密碼請設定為公司統一格式。
+      <div v-if="isDemoMode" class="alert alert-warning" style="margin-bottom: 16px;">
+        ⚠️ 目前為本機試用模式，帳號管理需連接 Firebase 才能使用。
       </div>
 
       <div class="card" style="padding: 0;">
@@ -35,9 +34,14 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="users.length === 0">
-                <td colspan="6" style="text-align:center; color: var(--text-muted); padding: 40px;">
+              <tr v-if="loadingUsers">
+                <td colspan="6" style="text-align:center; padding: 40px;">
                   <div class="spinner"></div>
+                </td>
+              </tr>
+              <tr v-else-if="users.length === 0">
+                <td colspan="6" style="text-align:center; color: var(--text-muted); padding: 40px;">
+                  尚無帳號資料
                 </td>
               </tr>
               <tr v-for="u in users" :key="u.id">
@@ -51,19 +55,26 @@
                 </td>
                 <td style="font-size: 12px; color: var(--text-secondary);">{{ u.email }}</td>
                 <td>
-                  <span class="badge" :class="roleBadgeClass(u.role)">
-                    {{ roleLabel(u.role) }}
-                  </span>
+                  <span class="badge" :class="roleBadgeClass(u.role)">{{ roleLabel(u.role) }}</span>
                 </td>
                 <td style="color: var(--text-muted);">{{ deptLabel(u.department) }}</td>
                 <td>
-                  <span class="badge" :style="u.active !== false ? 'background:rgba(16,185,129,0.15);color:#6ee7b7;border-color:rgba(16,185,129,0.3)' : 'background:rgba(239,68,68,0.15);color:#fca5a5;border-color:rgba(239,68,68,0.3)'">
+                  <span class="badge" :style="u.active !== false
+                    ? 'background:rgba(16,185,129,0.15);color:#6ee7b7;border-color:rgba(16,185,129,0.3)'
+                    : 'background:rgba(239,68,68,0.15);color:#fca5a5;border-color:rgba(239,68,68,0.3)'">
                     {{ u.active !== false ? '啟用' : '停用' }}
                   </span>
                 </td>
                 <td>
                   <div style="display: flex; gap: 6px;">
                     <button class="btn btn-secondary btn-sm" @click="openEditUser(u)">編輯</button>
+                    <button
+                      class="btn btn-danger btn-sm"
+                      @click="toggleUserActive(u)"
+                      :title="u.active !== false ? '停用帳號' : '啟用帳號'"
+                    >
+                      {{ u.active !== false ? '停用' : '啟用' }}
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -73,7 +84,7 @@
       </div>
     </div>
 
-    <!-- System Info Tab -->
+    <!-- ── 系統資訊 Tab ─────────────────────────────────── -->
     <div v-if="activeTab === 'info'">
       <div class="card">
         <div class="card-title" style="margin-bottom: 16px;">系統資訊</div>
@@ -88,104 +99,51 @@
       </div>
     </div>
 
-    <!-- Firebase Setup Tab -->
-    <div v-if="activeTab === 'firebase'">
-      <div class="card">
-        <div class="card-title" style="margin-bottom: 8px;">🔥 Firebase 設定指南</div>
-        <div class="card-subtitle" style="margin-bottom: 20px;">請按照以下步驟設定 Firebase 專案</div>
-
-        <div class="step-list">
-          <div class="step">
-            <div class="step-num">1</div>
-            <div class="step-content">
-              <div class="step-title">前往 Firebase Console</div>
-              <div class="step-desc">
-                開啟 <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a>，
-                使用你的 Google 帳號登入，點擊「新增專案」。
-              </div>
-            </div>
-          </div>
-          <div class="step">
-            <div class="step-num">2</div>
-            <div class="step-content">
-              <div class="step-title">建立 Web App</div>
-              <div class="step-desc">
-                專案建立後，點擊「Web」圖示（&lt;/&gt;）新增 Web 應用程式，取得 firebaseConfig 設定。
-              </div>
-            </div>
-          </div>
-          <div class="step">
-            <div class="step-num">3</div>
-            <div class="step-content">
-              <div class="step-title">開啟 Authentication</div>
-              <div class="step-desc">
-                在左側選單點選「Authentication」→「開始使用」→ 啟用「電子郵件/密碼」登入方式。
-              </div>
-            </div>
-          </div>
-          <div class="step">
-            <div class="step-num">4</div>
-            <div class="step-content">
-              <div class="step-title">建立第一個管理員帳號</div>
-              <div class="step-desc">
-                在 Authentication → Users 點擊「新增使用者」，輸入管理員 Email 和密碼。
-              </div>
-            </div>
-          </div>
-          <div class="step">
-            <div class="step-num">5</div>
-            <div class="step-content">
-              <div class="step-title">開啟 Firestore</div>
-              <div class="step-desc">
-                左側選單→「Firestore Database」→ 建立資料庫，選擇「以測試模式開始」，地區選「asia-east1」（台灣最近）。
-              </div>
-            </div>
-          </div>
-          <div class="step">
-            <div class="step-num">6</div>
-            <div class="step-content">
-              <div class="step-title">更新 src/firebase.js</div>
-              <div class="step-desc">
-                將 Firebase Console 提供的 firebaseConfig 複製貼入 <code>src/firebase.js</code> 檔案中。
-              </div>
-            </div>
-          </div>
-          <div class="step">
-            <div class="step-num">7</div>
-            <div class="step-content">
-              <div class="step-title">建立管理員的 users 文件</div>
-              <div class="step-desc">
-                在 Firestore → users 集合中，以管理員的 UID 為文件 ID，新增：
-                <code>{ name: "管理員", role: "admin", department: "all", active: true }</code>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Add User Modal -->
-    <div v-if="showAddUser" class="modal-overlay" @click.self="showAddUser = false">
+    <!-- ── 新增 / 編輯帳號 Modal ──────────────────────────── -->
+    <div v-if="showUserModal" class="modal-overlay" @click.self="closeModal">
       <div class="modal">
         <div class="modal-header">
           <div class="modal-title">{{ editingUser ? '編輯帳號' : '新增帳號' }}</div>
-          <button class="modal-close" @click="showAddUser = false">✕</button>
+          <button class="modal-close" @click="closeModal">✕</button>
         </div>
-        <div class="alert alert-info" style="margin-bottom: 16px; font-size: 12px;">
-          ℹ️ 新帳號請至 Firebase Console → Authentication 建立使用者，再於此設定角色。
+
+        <!-- 新增帳號說明 -->
+        <div v-if="!editingUser" class="alert alert-info" style="margin-bottom: 16px; font-size: 12px;">
+          ℹ️ 系統將直接在 Firebase Authentication 建立帳號，並設定對應角色與部門。
         </div>
-        <div class="form-group">
-          <label class="form-label">Firebase UID *</label>
-          <input v-model="userForm.uid" type="text" class="form-control" placeholder="Firebase 使用者 UID" :disabled="!!editingUser" />
-        </div>
+
         <div class="form-group">
           <label class="form-label">姓名 *</label>
           <input v-model="userForm.name" type="text" class="form-control" placeholder="員工姓名" />
         </div>
+
         <div class="form-group">
-          <label class="form-label">電子郵件</label>
-          <input v-model="userForm.email" type="email" class="form-control" placeholder="email@company.com" />
+          <label class="form-label">電子郵件 *</label>
+          <input
+            v-model="userForm.email"
+            type="email"
+            class="form-control"
+            placeholder="email@company.com"
+            :disabled="!!editingUser"
+          />
         </div>
+
+        <!-- 密碼：新增帳號時必填 -->
+        <div v-if="!editingUser" class="form-group">
+          <label class="form-label">密碼 * <span style="font-size:11px;color:var(--text-muted);">（至少 6 個字元）</span></label>
+          <div class="password-wrapper">
+            <input
+              v-model="userForm.password"
+              :type="showPwd ? 'text' : 'password'"
+              class="form-control"
+              placeholder="設定初始密碼"
+            />
+            <button type="button" class="password-toggle" @click="showPwd = !showPwd">
+              {{ showPwd ? '🙈' : '👁' }}
+            </button>
+          </div>
+        </div>
+
         <div class="form-group">
           <label class="form-label">角色</label>
           <select v-model="userForm.role" class="form-control">
@@ -194,6 +152,7 @@
             <option value="admin">管理員（全部權限）</option>
           </select>
         </div>
+
         <div class="form-group">
           <label class="form-label">部門</label>
           <select v-model="userForm.department" class="form-control">
@@ -203,11 +162,12 @@
             <option value="all">全部</option>
           </select>
         </div>
+
         <div class="modal-footer">
-          <button class="btn btn-secondary" @click="showAddUser = false">取消</button>
+          <button class="btn btn-secondary" @click="closeModal">取消</button>
           <button class="btn btn-primary" @click="handleSaveUser" :disabled="savingUser">
             <span v-if="savingUser" class="spinner" style="width:12px;height:12px;"></span>
-            <span v-else>儲存</span>
+            <span v-else>{{ editingUser ? '儲存變更' : '建立帳號' }}</span>
           </button>
         </div>
       </div>
@@ -224,86 +184,148 @@
 import { ref, onMounted } from 'vue'
 import { collection, getDocs, doc, setDoc, updateDoc, query, orderBy } from 'firebase/firestore'
 import { db } from '../firebase.js'
+import { useAuthStore } from '../stores/index.js'
 
-const activeTab = ref('users')
-const users = ref([])
-const showAddUser = ref(false)
-const editingUser = ref(null)
-const savingUser = ref(false)
-const toasts = ref([])
+const authStore = useAuthStore()
+const isDemoMode = authStore.isDemoMode
 
-const defaultUserForm = () => ({ uid: '', name: '', email: '', role: 'employee', department: 'sales' })
-const userForm = ref(defaultUserForm())
+const activeTab  = ref('users')
+const users      = ref([])
+const loadingUsers = ref(false)
+const showUserModal = ref(false)
+const editingUser   = ref(null)
+const savingUser    = ref(false)
+const showPwd       = ref(false)
+const toasts        = ref([])
 
+const defaultForm = () => ({ name: '', email: '', password: '', role: 'employee', department: 'sales' })
+const userForm = ref(defaultForm())
+
+// ── Fetch ────────────────────────────────────────────────
 async function fetchUsers() {
+  if (isDemoMode.value) return
+  loadingUsers.value = true
   try {
     const q = query(collection(db, 'users'), orderBy('name'))
     const snap = await getDocs(q)
     users.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
   } catch (e) {
-    console.error(e)
+    showToast('❌ 載入帳號失敗：' + e.message, 'error')
+  } finally {
+    loadingUsers.value = false
   }
+}
+
+// ── Modal helpers ────────────────────────────────────────
+function openAddUser() {
+  editingUser.value = null
+  userForm.value = defaultForm()
+  showPwd.value = false
+  showUserModal.value = true
 }
 
 function openEditUser(u) {
   editingUser.value = u
-  userForm.value = {
-    uid: u.id,
-    name: u.name || '',
-    email: u.email || '',
-    role: u.role || 'employee',
-    department: u.department || 'sales'
-  }
-  showAddUser.value = true
+  userForm.value = { name: u.name || '', email: u.email || '', password: '', role: u.role || 'employee', department: u.department || 'sales' }
+  showPwd.value = false
+  showUserModal.value = true
 }
 
+function closeModal() {
+  showUserModal.value = false
+  editingUser.value = null
+}
+
+// ── Create Firebase Auth user via REST API ───────────────
+async function createFirebaseAuthUser(email, password) {
+  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true })
+    }
+  )
+  const data = await res.json()
+  if (data.error) {
+    const msgMap = {
+      'EMAIL_EXISTS': '此電子郵件已被使用',
+      'INVALID_EMAIL': '電子郵件格式不正確',
+      'WEAK_PASSWORD : Password should be at least 6 characters': '密碼至少需要 6 個字元',
+      'TOO_MANY_ATTEMPTS_TRY_LATER': '嘗試次數過多，請稍後再試',
+    }
+    const key = Object.keys(msgMap).find(k => data.error.message.startsWith(k.split(':')[0]))
+    throw new Error(key ? msgMap[key] : data.error.message)
+  }
+  return data.localId // uid
+}
+
+// ── Save user ────────────────────────────────────────────
 async function handleSaveUser() {
-  if (!userForm.value.name) {
+  if (!userForm.value.name.trim()) {
     showToast('請填寫姓名', 'warning'); return
   }
+  if (!userForm.value.email.trim()) {
+    showToast('請填寫電子郵件', 'warning'); return
+  }
+  if (!editingUser.value && !userForm.value.password.trim()) {
+    showToast('請設定密碼', 'warning'); return
+  }
+
   savingUser.value = true
   try {
-    const uid = editingUser.value?.id || userForm.value.uid
-    if (!uid) { showToast('請填寫 UID', 'warning'); return }
+    let uid
+
+    if (editingUser.value) {
+      uid = editingUser.value.id
+    } else {
+      uid = await createFirebaseAuthUser(userForm.value.email, userForm.value.password)
+    }
+
     await setDoc(doc(db, 'users', uid), {
-      name: userForm.value.name,
-      email: userForm.value.email,
-      role: userForm.value.role,
+      name:       userForm.value.name.trim(),
+      email:      userForm.value.email.trim(),
+      role:       userForm.value.role,
       department: userForm.value.department,
-      active: true
+      active:     true,
     }, { merge: true })
-    showToast('✅ 帳號已儲存', 'success')
-    showAddUser.value = false
-    editingUser.value = null
-    userForm.value = defaultUserForm()
+
+    showToast(editingUser.value ? '✅ 帳號已更新' : `✅ 帳號已建立（${userForm.value.email}）`, 'success')
+    closeModal()
     await fetchUsers()
   } catch (e) {
-    showToast('❌ 儲存失敗：' + e.message, 'error')
+    showToast('❌ ' + e.message, 'error')
   } finally {
     savingUser.value = false
   }
 }
 
+// ── Toggle active ────────────────────────────────────────
+async function toggleUserActive(u) {
+  const newState = u.active === false
+  try {
+    await updateDoc(doc(db, 'users', u.id), { active: newState })
+    showToast(newState ? `✅ ${u.name} 已啟用` : `⛔ ${u.name} 已停用`, 'info')
+    await fetchUsers()
+  } catch (e) {
+    showToast('❌ 操作失敗：' + e.message, 'error')
+  }
+}
+
+// ── Label helpers ────────────────────────────────────────
 function roleLabel(role) {
-  const m = { admin: '管理員', supervisor: '主管', employee: '員工' }
-  return m[role] || role
+  return { admin: '管理員', supervisor: '主管', employee: '員工' }[role] || role
 }
-
-function roleBadgeClass(role) {
-  if (role === 'admin') return ''
-  if (role === 'supervisor') return ''
-  return ''
-}
-
+function roleBadgeClass(role) { return '' }
 function deptLabel(dept) {
-  const m = { sales: '業務部', service: '服務廠', management: '管理部', all: '全部' }
-  return m[dept] || dept
+  return { sales: '業務部', service: '服務廠', management: '管理部', all: '全部' }[dept] || dept
 }
 
 function showToast(message, type = 'info') {
   const id = Date.now()
   toasts.value.push({ id, message, type })
-  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 3000)
+  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 3500)
 }
 
 onMounted(fetchUsers)
@@ -325,34 +347,11 @@ onMounted(fetchUsers)
   color: var(--text-muted);
   flex-shrink: 0;
 }
-
-.step-list { display: flex; flex-direction: column; gap: 16px; }
-.step {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
+.password-wrapper { position: relative; }
+.password-toggle {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; cursor: pointer; font-size: 15px; color: #8A97A8;
+  padding: 4px;
 }
-.step-num {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-  color: white;
-  font-size: 13px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.step-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
-.step-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
-.step-desc code {
-  background: var(--bg-card-hover);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  color: var(--primary-light);
-  border: 1px solid var(--border);
-}
+.password-toggle:hover { color: #4A5568; }
 </style>

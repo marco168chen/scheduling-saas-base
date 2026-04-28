@@ -258,6 +258,72 @@
       </div>
     </div>
 
+    <!-- 清潔 & 電瓶胎壓排班 -->
+    <div class="card" style="margin-top: 16px; padding: 0;">
+      <div
+        class="cleaning-panel-header"
+        @click="cleaningPanelOpen = !cleaningPanelOpen"
+        style="cursor:pointer; padding: 14px 18px; display:flex; align-items:center; gap:10px; user-select:none;"
+      >
+        <span style="font-size:14px; font-weight:600;">🧹 清潔 & 電瓶胎壓排班</span>
+        <span style="font-size:12px; color:var(--text-muted);">展廳清潔、電瓶胎壓量測人員安排</span>
+        <span style="margin-left:auto; font-size:12px; color:var(--text-muted);">{{ cleaningPanelOpen ? '▲ 收合' : '▼ 展開' }}</span>
+      </div>
+
+      <div v-if="cleaningPanelOpen" class="schedule-grid-container" style="border-top: 1px solid var(--border-light);">
+        <table class="schedule-table">
+          <thead>
+            <tr>
+              <th class="col-name" style="min-width:120px;">清掃區域 / 項目</th>
+              <th
+                v-for="day in monthDays"
+                :key="day.dateStr"
+                :class="['col-day', { 'is-weekend': day.isWeekend }, { 'is-holiday': day.isHoliday }, { 'is-today': day.isToday }]"
+              >
+                <div class="day-num">{{ day.date }}</div>
+                <div class="day-week" :class="{ 'day-sun': day.dayOfWeek === 0, 'day-sat': day.dayOfWeek === 6 }">
+                  {{ weekNames[day.dayOfWeek] }}
+                </div>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="spot in CLEANING_SPOTS" :key="spot.id" class="employee-row">
+              <td class="col-name" style="min-width:120px;">
+                <span style="font-size:12px; font-weight:500;">{{ spot.name }}</span>
+              </td>
+              <td
+                v-for="day in monthDays"
+                :key="day.dateStr"
+                :class="['col-day', 'cell', { 'is-weekend': day.isWeekend }, { 'is-holiday': day.isHoliday }, { 'is-today': day.isToday }]"
+              >
+                <!-- 主管可編輯 -->
+                <div v-if="authStore.isSupervisor" class="cell-edit">
+                  <select
+                    :value="getCleaningAssignment(spot.id, day.dateStr)"
+                    @change="onCleaningChange(spot.id, day.dateStr, $event.target.value)"
+                    class="shift-select cleaning-select"
+                  >
+                    <option value="">－</option>
+                    <option v-for="emp in employees" :key="emp.id" :value="emp.id">
+                      {{ emp.name }}
+                    </option>
+                  </select>
+                </div>
+                <!-- 員工唯讀 -->
+                <div v-else class="cell-view">
+                  <span v-if="getCleaningAssignment(spot.id, day.dateStr)" style="font-size:10px; font-weight:500;">
+                    {{ getCleaningEmpName(spot.id, day.dateStr) }}
+                  </span>
+                  <span v-else class="cell-empty">－</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- Legend -->
     <div class="legend card" style="margin-top: 16px;">
       <div class="legend-title">圖例說明</div>
@@ -305,7 +371,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useAuthStore, useScheduleStore, useEmployeeStore, useHolidayStore } from '../stores/index.js'
-import { SHIFT_TYPES, validateSchedule } from '../utils/scheduleRules.js'
+import { SHIFT_TYPES, validateSchedule, CLEANING_SPOTS } from '../utils/scheduleRules.js'
 import { formatDate, toROCYear, WEEKDAY_NAMES, ROC_HOLIDAYS_2026, buildHolidayMap } from '../utils/holidays.js'
 import { exportScheduleToExcel } from '../utils/excelExport.js'
 
@@ -320,6 +386,7 @@ const currentMonth = ref(now.getMonth() + 1)
 const currentDept = ref('sales')
 const saving = ref(false)
 const toasts = ref([])
+const cleaningPanelOpen = ref(false)
 
 // 快速標記休假相關
 const leavePanelOpen = ref(true)
@@ -598,9 +665,23 @@ function handleExport() {
     currentYear.value,
     currentMonth.value,
     holidayStore.holidays,
-    '業務部'
+    '業務部',
+    scheduleStore.cleaningData
   )
   showToast('📥 Excel 匯出成功', 'success')
+}
+
+function getCleaningAssignment(spotId, dateStr) {
+  return scheduleStore.getCleaningAssignment(spotId, dateStr)
+}
+
+function onCleaningChange(spotId, dateStr, empId) {
+  scheduleStore.setCleaningAssignment(spotId, dateStr, empId)
+}
+
+function getCleaningEmpName(spotId, dateStr) {
+  const empId = scheduleStore.getCleaningAssignment(spotId, dateStr)
+  return employees.value.find(e => e.id === empId)?.name || ''
 }
 
 function showToast(message, type = 'info') {
@@ -865,6 +946,11 @@ onMounted(async () => {
   height: 40px;
 }
 .cell-empty { color: var(--text-muted); font-size: 12px; }
+
+.cleaning-select {
+  width: 50px;
+  font-size: 10px;
+}
 
 .work-count {
   font-size: 13px;

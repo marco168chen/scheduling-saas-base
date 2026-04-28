@@ -1,5 +1,15 @@
 // 排班規則工具函數
 
+// 清潔 & 電瓶胎壓排班固定區域
+export const CLEANING_SPOTS = [
+  { id: 'clean_1', name: '展廳地面 ①' },
+  { id: 'clean_2', name: '戶外/1F廁所' },
+  { id: 'clean_3', name: '展示車清潔 ①' },
+  { id: 'clean_4', name: '展示車清潔 ②' },
+  { id: 'clean_5', name: '展廳地面 ②' },
+  { id: 'battery', name: '⚡電瓶胎壓量測' },
+]
+
 // 班別設定
 export const SHIFT_TYPES = {
   shift1: {

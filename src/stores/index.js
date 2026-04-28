@@ -235,19 +235,20 @@ export const useEmployeeStore = defineStore('employees', () => {
 // ════════════════════════════════════════════════════════
 export const useScheduleStore = defineStore('schedule', () => {
   const scheduleData = ref({})
+  const cleaningData = ref({})
   const loading = ref(false)
 
   async function fetchSchedule(year, month, department = 'sales') {
     loading.value = true
     try {
       if (isDemoMode()) {
-        const key = `schedule_${department}_${year}_${month}`
-        scheduleData.value = lsGet(key) || {}
+        scheduleData.value = lsGet(`schedule_${department}_${year}_${month}`) || {}
+        cleaningData.value = lsGet(`cleaning_${department}_${year}_${month}`) || {}
       } else {
         const docId = `${department}_${year}_${month}`
-        const docRef = doc(db, 'schedules', docId)
-        const docSnap = await getDoc(docRef)
+        const docSnap = await getDoc(doc(db, 'schedules', docId))
         scheduleData.value = docSnap.exists() ? (docSnap.data().data || {}) : {}
+        cleaningData.value = docSnap.exists() ? (docSnap.data().cleaningData || {}) : {}
       }
     } catch (e) {
       console.error('取得排班資料失敗', e)
@@ -258,12 +259,13 @@ export const useScheduleStore = defineStore('schedule', () => {
 
   async function saveSchedule(year, month, department = 'sales') {
     if (isDemoMode()) {
-      const key = `schedule_${department}_${year}_${month}`
-      lsSet(key, scheduleData.value)
+      lsSet(`schedule_${department}_${year}_${month}`, scheduleData.value)
+      lsSet(`cleaning_${department}_${year}_${month}`, cleaningData.value)
     } else {
       const docId = `${department}_${year}_${month}`
       await setDoc(doc(db, 'schedules', docId), {
         data: scheduleData.value,
+        cleaningData: cleaningData.value,
         updatedAt: new Date(),
         department, year, month
       })
@@ -279,7 +281,21 @@ export const useScheduleStore = defineStore('schedule', () => {
     return scheduleData.value[employeeId]?.[dateStr] || ''
   }
 
-  return { scheduleData, loading, fetchSchedule, saveSchedule, setShift, getShift }
+  function setCleaningAssignment(spotId, dateStr, empId) {
+    if (!cleaningData.value[spotId]) cleaningData.value[spotId] = {}
+    cleaningData.value[spotId][dateStr] = empId
+  }
+
+  function getCleaningAssignment(spotId, dateStr) {
+    return cleaningData.value[spotId]?.[dateStr] || ''
+  }
+
+  return {
+    scheduleData, cleaningData, loading,
+    fetchSchedule, saveSchedule,
+    setShift, getShift,
+    setCleaningAssignment, getCleaningAssignment
+  }
 })
 
 // ════════════════════════════════════════════════════════
