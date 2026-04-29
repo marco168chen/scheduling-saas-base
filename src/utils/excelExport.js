@@ -34,7 +34,7 @@ export function exportScheduleToExcel(
   const leftAlign   = { horizontal: 'left',   vertical: 'center', wrapText: true }
 
   const s = {
-    title:     { font: { bold: true, sz: 13 }, alignment: leftAlign },
+    title:     { font: { bold: true, sz: 13 }, alignment: centerAlign },
     colHead:   { font: { bold: true, sz: 9 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerAlign, border },
     // Day-number row: bold + background
     dayNum:    { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerAlign, border },
@@ -153,30 +153,6 @@ export function exportScheduleToExcel(
     rowIdx++
   })
 
-  // ── 清掃區域分配 ─────────────────────────────────────────
-  aoa.push([])
-  rowIdx++
-
-  aoa.push(['🧹  清掃區域分配'])
-  markStyle(rowIdx, 0, s.sectionHd)
-  rowIdx++
-
-  // 標頭列
-  aoa.push(['清掃區域', '負責人'])
-  markStyle(rowIdx, 0, s.cleanHead)
-  markStyle(rowIdx, 1, s.cleanHead)
-  rowIdx++
-
-  // 每個區域一行
-  cleaningAreas.forEach(area => {
-    const empId = cleaningData[area.id] || ''
-    const emp = employees.find(e => e.id === empId)
-    aoa.push([area.name, emp ? emp.name : '未指派'])
-    markStyle(rowIdx, 0, s.nameCell)
-    markStyle(rowIdx, 1, s.cleanCell)
-    rowIdx++
-  })
-
   // ── 公告欄 ────────────────────────────────────────────────
   if (announcement && announcement.trim()) {
     aoa.push([])
@@ -200,10 +176,50 @@ export function exportScheduleToExcel(
     })
   })
 
+  // ── 清掃區域分配（右側，與排班表並排）──────────────────────
+  const cleanColBase = 1 + daysInMonth + 1  // 名字欄 + 日期欄 + 1 格空隙
+
+  // Row 1: 清掃區域分配標題（橫跨兩欄）
+  const cleanTitleAddr1 = XLSX.utils.encode_cell({ r: 1, c: cleanColBase })
+  const cleanTitleAddr2 = XLSX.utils.encode_cell({ r: 1, c: cleanColBase + 1 })
+  ws[cleanTitleAddr1] = { v: '🧹 清掃區域分配', t: 's', s: s.sectionHd }
+  ws[cleanTitleAddr2] = { v: '', t: 's', s: s.sectionHd }
+
+  // Row 2: 欄位標頭
+  const cleanH1 = XLSX.utils.encode_cell({ r: 2, c: cleanColBase })
+  const cleanH2 = XLSX.utils.encode_cell({ r: 2, c: cleanColBase + 1 })
+  ws[cleanH1] = { v: '清掃區域', t: 's', s: s.cleanHead }
+  ws[cleanH2] = { v: '負責人',   t: 's', s: s.cleanHead }
+
+  // Row 3+: 各區域資料（與員工列平行）
+  cleaningAreas.forEach((area, idx) => {
+    const r = 3 + idx
+    const empId = cleaningData[area.id] || ''
+    const emp = employees.find(e => e.id === empId)
+    const a1 = XLSX.utils.encode_cell({ r, c: cleanColBase })
+    const a2 = XLSX.utils.encode_cell({ r, c: cleanColBase + 1 })
+    ws[a1] = { v: area.name,             t: 's', s: s.nameCell  }
+    ws[a2] = { v: emp ? emp.name : '未指派', t: 's', s: s.cleanCell }
+  })
+
+  // 更新 !ref 以涵蓋清掃欄
+  const lastDataRow = aoa.length - 1
+  const lastDataCol = cleanColBase + 1
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lastDataRow, c: lastDataCol } })
+
+  // 合併儲存格
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: lastDataCol } },              // 標題列跨欄置中
+    { s: { r: 1, c: cleanColBase }, e: { r: 1, c: cleanColBase + 1 } }, // 清掃小標題
+  ]
+
   // 欄寬
   ws['!cols'] = [
-    { wch: 9 },   // 姓名/清掃區域
-    ...days.map(() => ({ wch: 2.8 })), // 日期（窄欄）
+    { wch: 9 },                           // 姓名
+    ...days.map(() => ({ wch: 2.8 })),    // 日期（窄欄）
+    { wch: 1 },                           // 空隙
+    { wch: 10 },                          // 清掃區域
+    { wch: 9 },                           // 負責人
   ]
 
   // 列高
