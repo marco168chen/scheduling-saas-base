@@ -11,7 +11,7 @@
         <div class="sidebar-logo-icon">🚗</div>
         <transition name="label-fade">
           <div v-if="!collapsed" class="sidebar-logo-text">
-            <div class="sidebar-logo-title">頂立汽車</div>
+            <div class="sidebar-logo-title">{{ settingsStore.companyName }}</div>
             <div class="sidebar-logo-sub">內部排班系統</div>
           </div>
         </transition>
@@ -138,14 +138,15 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/index.js'
+import { useAuthStore, useSettingsStore } from '../stores/index.js'
 import { WEEKDAY_NAMES } from '../utils/holidays.js'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
 
 const sidebarOpen = ref(false)   // mobile
 const collapsed = ref(false)     // desktop collapse
@@ -204,6 +205,8 @@ async function handleLogout() {
   await authStore.logout()
   router.push('/login')
 }
+
+onMounted(() => settingsStore.fetchSettings())
 </script>
 
 <style scoped>
