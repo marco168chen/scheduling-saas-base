@@ -648,19 +648,23 @@ function handleClearAll() {
   showToast(`🗑 已清除 ${currentMonth.value} 月全部排班`, 'warning')
 }
 
-function handleExport() {
-  exportScheduleToExcel(
-    employees.value,
-    scheduleStore.scheduleData,
-    currentYear.value,
-    currentMonth.value,
-    holidayStore.holidays,
-    '業務部',
-    cleaningAreaStore.areas,
-    scheduleStore.cleaningData,
-    scheduleStore.announcement
-  )
-  showToast('📥 Excel 匯出成功', 'success')
+async function handleExport() {
+  try {
+    await exportScheduleToExcel(
+      employees.value,
+      scheduleStore.scheduleData,
+      currentYear.value,
+      currentMonth.value,
+      holidayStore.holidays,
+      '業務部',
+      cleaningAreaStore.areas,
+      scheduleStore.cleaningData,
+      scheduleStore.announcement
+    )
+    showToast('📥 Excel 匯出成功', 'success')
+  } catch (e) {
+    showToast('❌ 匯出失敗：' + e.message, 'error')
+  }
 }
 
 function handlePrint() {
