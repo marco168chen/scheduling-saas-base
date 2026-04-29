@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <div class="page-title">👥 員工管理</div>
-        <div class="page-subtitle">業務部員工名單</div>
+        <div class="page-subtitle">{{ currentDeptName }} 員工名單</div>
       </div>
       <button v-if="authStore.isSupervisor" class="btn btn-primary" @click="openAdd">
         + 新增員工
@@ -42,7 +42,9 @@
                   <span style="font-weight: 500;">{{ emp.name }}</span>
                 </div>
               </td>
-              <td style="color: var(--text-muted);">業務部</td>
+              <td style="color: var(--text-muted);">
+                {{ deptStore.departments.find(d => d.id === emp.department)?.name || emp.department }}
+              </td>
               <td>
                 <span
                   class="badge"
@@ -117,10 +119,16 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useAuthStore, useEmployeeStore } from '../stores/index.js'
+import { useAuthStore, useEmployeeStore, useDepartmentStore } from '../stores/index.js'
 
 const authStore = useAuthStore()
 const employeeStore = useEmployeeStore()
+const deptStore = useDepartmentStore()
+
+const currentDept = ref('')
+const currentDeptName = computed(() =>
+  deptStore.departments.find(d => d.id === currentDept.value)?.name || ''
+)
 
 const employees = computed(() => employeeStore.employees)
 const loading = computed(() => employeeStore.loading)
@@ -132,7 +140,7 @@ const deleteTarget = ref(null)
 const toasts = ref([])
 const editingId = ref(null)
 
-const defaultForm = () => ({ name: '', note: '' })
+const defaultForm = () => ({ name: '', note: '', department: currentDept.value })
 const form = ref(defaultForm())
 
 function openAdd() {
@@ -170,7 +178,7 @@ async function handleSubmit() {
       await employeeStore.addEmployee({
         name: form.value.name,
         note: form.value.note,
-        department: 'sales'
+        department: currentDept.value
       })
       showToast('✅ 員工已新增', 'success')
     }
@@ -196,5 +204,11 @@ function showToast(message, type = 'info') {
   setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 3000)
 }
 
-onMounted(() => employeeStore.fetchEmployees('sales'))
+onMounted(async () => {
+  await deptStore.fetchDepartments()
+  if (deptStore.departments.length > 0) {
+    currentDept.value = deptStore.departments[0].id
+    await employeeStore.fetchEmployees(currentDept.value)
+  }
+})
 </script>

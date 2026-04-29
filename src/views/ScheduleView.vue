@@ -4,7 +4,7 @@
     <div class="page-header">
       <div>
         <div class="page-title">📋 排班管理</div>
-        <div class="page-subtitle">民國 {{ rocYear }} 年 {{ currentMonth }} 月・業務部</div>
+        <div class="page-subtitle">民國 {{ rocYear }} 年 {{ currentMonth }} 月・{{ currentDeptName }}</div>
       </div>
       <div class="no-print" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
         <!-- Month Navigation -->
@@ -358,7 +358,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useAuthStore, useScheduleStore, useEmployeeStore, useHolidayStore, useCleaningAreaStore } from '../stores/index.js'
+import { useAuthStore, useScheduleStore, useEmployeeStore, useHolidayStore, useCleaningAreaStore, useDepartmentStore, useSettingsStore } from '../stores/index.js'
 import { SHIFT_TYPES, validateSchedule } from '../utils/scheduleRules.js'
 import { formatDate, toROCYear, WEEKDAY_NAMES, ROC_HOLIDAYS_2026, buildHolidayMap } from '../utils/holidays.js'
 import { exportScheduleToExcel } from '../utils/excelExport.js'
@@ -368,11 +368,13 @@ const scheduleStore = useScheduleStore()
 const employeeStore = useEmployeeStore()
 const holidayStore = useHolidayStore()
 const cleaningAreaStore = useCleaningAreaStore()
+const deptStore = useDepartmentStore()
+const settingsStore = useSettingsStore()
 
 const now = new Date()
 const currentYear = ref(now.getFullYear())
 const currentMonth = ref(now.getMonth() + 1)
-const currentDept = ref('sales')
+const currentDept = ref('')
 const saving = ref(false)
 const toasts = ref([])
 const cleaningPanelOpen = ref(true)
@@ -464,11 +466,12 @@ function handleSchedGridTouch(event) {
 const rocYear = computed(() => toROCYear(currentYear.value))
 const weekNames = WEEKDAY_NAMES
 
-const departments = [
-  { id: 'sales', label: '業務部' },
-  { id: 'service', label: '服務廠' },
-  { id: 'management', label: '管理部' }
-]
+const departments = computed(() =>
+  deptStore.departments.map(d => ({ id: d.id, label: d.name }))
+)
+const currentDeptName = computed(() =>
+  deptStore.departments.find(d => d.id === currentDept.value)?.name || ''
+)
 
 const employees = computed(() => employeeStore.employees)
 const loading = computed(() => scheduleStore.loading || employeeStore.loading)
@@ -656,7 +659,7 @@ async function handleExport() {
       currentYear.value,
       currentMonth.value,
       holidayStore.holidays,
-      '業務部',
+      currentDeptName.value || settingsStore.companyName,
       cleaningAreaStore.areas,
       scheduleStore.cleaningData,
       scheduleStore.announcement
@@ -681,6 +684,10 @@ function showToast(message, type = 'info') {
 
 onMounted(async () => {
   document.addEventListener('mouseup', stopSchedPaint)
+  await Promise.all([deptStore.fetchDepartments(), settingsStore.fetchSettings()])
+  if (deptStore.departments.length > 0 && !currentDept.value) {
+    currentDept.value = deptStore.departments[0].id
+  }
   await loadData()
   await holidayStore.initHolidays(2026, ROC_HOLIDAYS_2026)
 })

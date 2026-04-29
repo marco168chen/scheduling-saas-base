@@ -476,3 +476,117 @@ export const useCleaningAreaStore = defineStore('cleaningAreas', () => {
 
   return { areas, loading, fetchAreas, addArea, updateArea, removeArea }
 })
+
+// ════════════════════════════════════════════════════════
+// Settings Store（公司名稱等系統設定）
+// ════════════════════════════════════════════════════════
+export const useSettingsStore = defineStore('settings', () => {
+  const companyName = ref('我的公司')
+  const loading = ref(false)
+
+  async function fetchSettings() {
+    loading.value = true
+    try {
+      if (isDemoMode()) {
+        const saved = lsGet('settings_general')
+        if (saved?.companyName) companyName.value = saved.companyName
+      } else {
+        const docSnap = await getDoc(doc(db, 'settings', 'general'))
+        if (docSnap.exists()) companyName.value = docSnap.data().companyName || '我的公司'
+      }
+    } catch (e) {
+      console.error('取得設定失敗', e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function updateCompanyName(name) {
+    companyName.value = name.trim()
+    if (isDemoMode()) {
+      lsSet('settings_general', { companyName: name.trim() })
+    } else {
+      await setDoc(doc(db, 'settings', 'general'), { companyName: name.trim() }, { merge: true })
+    }
+  }
+
+  return { companyName, loading, fetchSettings, updateCompanyName }
+})
+
+// ════════════════════════════════════════════════════════
+// Department Store（部門 CRUD）
+// ════════════════════════════════════════════════════════
+const DEFAULT_DEPARTMENTS = [
+  { id: 'dept_default', name: '業務部', order: 0, active: true },
+]
+
+export const useDepartmentStore = defineStore('departments', () => {
+  const departments = ref([])
+  const loading = ref(false)
+
+  async function fetchDepartments() {
+    loading.value = true
+    try {
+      if (isDemoMode()) {
+        const saved = lsGet('departments')
+        if (saved && saved.length > 0) {
+          departments.value = saved.filter(d => d.active !== false)
+        } else {
+          departments.value = DEFAULT_DEPARTMENTS
+          lsSet('departments', DEFAULT_DEPARTMENTS)
+        }
+      } else {
+        const q = query(collection(db, 'departments'), orderBy('order'))
+        const snap = await getDocs(q)
+        let depts = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => d.active !== false)
+        if (depts.length === 0) {
+          const docRef = doc(collection(db, 'departments'))
+          await setDoc(docRef, { name: '業務部', order: 0, active: true })
+          depts = [{ id: docRef.id, name: '業務部', order: 0, active: true }]
+        }
+        departments.value = depts
+      }
+    } catch (e) {
+      console.error('取得部門失敗', e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function addDepartment(name) {
+    const order = departments.value.length
+    if (isDemoMode()) {
+      const newDept = { id: 'dept_' + Date.now(), name: name.trim(), order, active: true }
+      const all = [...departments.value, newDept]
+      lsSet('departments', all)
+      departments.value = all
+    } else {
+      const docRef = doc(collection(db, 'departments'))
+      await setDoc(docRef, { name: name.trim(), order, active: true })
+      await fetchDepartments()
+    }
+  }
+
+  async function updateDepartment(id, name) {
+    if (isDemoMode()) {
+      departments.value = departments.value.map(d => d.id === id ? { ...d, name: name.trim() } : d)
+      lsSet('departments', departments.value)
+    } else {
+      await updateDoc(doc(db, 'departments', id), { name: name.trim() })
+      departments.value = departments.value.map(d => d.id === id ? { ...d, name: name.trim() } : d)
+    }
+  }
+
+  async function removeDepartment(id) {
+    if (departments.value.length <= 1) return
+    if (isDemoMode()) {
+      departments.value = departments.value.filter(d => d.id !== id)
+      lsSet('departments', departments.value)
+    } else {
+      await updateDoc(doc(db, 'departments', id), { active: false })
+      departments.value = departments.value.filter(d => d.id !== id)
+    }
+  }
+
+  return { departments, loading, fetchDepartments, addDepartment, updateDepartment, removeDepartment }
+})

@@ -8,10 +8,12 @@
       <button v-if="activeTab === 'users'" class="btn btn-primary" @click="openAddUser">+ 新增帳號</button>
     </div>
 
-    <!-- Tabs：只顯示帳號管理 & 系統資訊 -->
+    <!-- Tabs -->
     <div class="tabs">
-      <button :class="['tab', { active: activeTab === 'users' }]" @click="activeTab = 'users'">帳號管理</button>
-      <button :class="['tab', { active: activeTab === 'info'  }]" @click="activeTab = 'info'">系統資訊</button>
+      <button :class="['tab', { active: activeTab === 'users' }]"   @click="activeTab = 'users'">帳號管理</button>
+      <button :class="['tab', { active: activeTab === 'depts' }]"   @click="activeTab = 'depts'">部門管理</button>
+      <button :class="['tab', { active: activeTab === 'config' }]"  @click="activeTab = 'config'">系統設定</button>
+      <button :class="['tab', { active: activeTab === 'info'  }]"   @click="activeTab = 'info'">系統資訊</button>
     </div>
 
     <!-- ── 帳號管理 Tab ────────────────────────────────── -->
@@ -80,6 +82,79 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── 部門管理 Tab ──────────────────────────────────── -->
+    <div v-if="activeTab === 'depts'">
+      <div class="card">
+        <div class="card-title" style="margin-bottom:16px;">部門管理</div>
+
+        <!-- 新增部門 -->
+        <div style="display:flex;gap:8px;margin-bottom:16px;">
+          <input v-model="newDeptName" type="text" class="form-control" placeholder="輸入部門名稱" style="max-width:240px;"
+            @keyup.enter="handleAddDept" />
+          <button class="btn btn-primary" @click="handleAddDept" :disabled="!newDeptName.trim()">+ 新增</button>
+        </div>
+
+        <!-- 部門列表 -->
+        <div class="table-wrapper" style="border:none;">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>部門名稱</th>
+                <th style="width:160px;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="deptStore.loading">
+                <td colspan="2" style="text-align:center;padding:30px;"><div class="spinner"></div></td>
+              </tr>
+              <tr v-else-if="deptStore.departments.length === 0">
+                <td colspan="2" style="text-align:center;color:var(--text-muted);padding:30px;">尚無部門</td>
+              </tr>
+              <tr v-for="d in deptStore.departments" :key="d.id">
+                <td>
+                  <input v-if="editingDeptId === d.id" v-model="editingDeptName" type="text"
+                    class="form-control" style="max-width:220px;" @keyup.enter="handleSaveDept(d.id)" />
+                  <span v-else>{{ d.name }}</span>
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;">
+                    <template v-if="editingDeptId === d.id">
+                      <button class="btn btn-primary btn-sm" @click="handleSaveDept(d.id)">儲存</button>
+                      <button class="btn btn-secondary btn-sm" @click="editingDeptId = null">取消</button>
+                    </template>
+                    <template v-else>
+                      <button class="btn btn-secondary btn-sm" @click="startEditDept(d)">編輯</button>
+                      <button class="btn btn-danger btn-sm" @click="handleRemoveDept(d)"
+                        :disabled="deptStore.departments.length <= 1" title="至少保留一個部門">刪除</button>
+                    </template>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── 系統設定 Tab ────────────────────────────────────── -->
+    <div v-if="activeTab === 'config'">
+      <div class="card">
+        <div class="card-title" style="margin-bottom:16px;">系統設定</div>
+        <div class="form-group">
+          <label class="form-label">公司名稱</label>
+          <input v-model="configForm.companyName" type="text" class="form-control"
+            placeholder="例：頂立汽車" style="max-width:320px;" />
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">顯示於排班表標題與 Excel 匯出</div>
+        </div>
+        <div style="margin-top:16px;">
+          <button class="btn btn-primary" @click="handleSaveConfig" :disabled="savingConfig">
+            <span v-if="savingConfig" class="spinner" style="width:12px;height:12px;"></span>
+            <span v-else>儲存設定</span>
+          </button>
         </div>
       </div>
     </div>
@@ -156,10 +231,8 @@
         <div class="form-group">
           <label class="form-label">部門</label>
           <select v-model="userForm.department" class="form-control">
-            <option value="sales">業務部</option>
-            <option value="service">服務廠</option>
-            <option value="management">管理部</option>
-            <option value="all">全部</option>
+            <option v-for="d in deptStore.departments" :key="d.id" :value="d.id">{{ d.name }}</option>
+            <option value="all">全部（管理員）</option>
           </select>
         </div>
 
@@ -184,9 +257,11 @@
 import { ref, onMounted } from 'vue'
 import { collection, getDocs, doc, setDoc, updateDoc, query, orderBy } from 'firebase/firestore'
 import { db } from '../firebase.js'
-import { useAuthStore } from '../stores/index.js'
+import { useAuthStore, useDepartmentStore, useSettingsStore } from '../stores/index.js'
 
 const authStore = useAuthStore()
+const deptStore = useDepartmentStore()
+const settingsStore = useSettingsStore()
 const isDemoMode = authStore.isDemoMode
 
 const activeTab  = ref('users')
@@ -198,7 +273,56 @@ const savingUser    = ref(false)
 const showPwd       = ref(false)
 const toasts        = ref([])
 
-const defaultForm = () => ({ name: '', email: '', password: '', role: 'employee', department: 'sales' })
+// ── 部門管理 state ───────────────────────────────────────
+const newDeptName    = ref('')
+const editingDeptId  = ref(null)
+const editingDeptName = ref('')
+
+function startEditDept(d) {
+  editingDeptId.value   = d.id
+  editingDeptName.value = d.name
+}
+async function handleAddDept() {
+  if (!newDeptName.value.trim()) return
+  await deptStore.addDepartment(newDeptName.value)
+  newDeptName.value = ''
+  showToast('✅ 部門已新增', 'success')
+}
+async function handleSaveDept(id) {
+  if (!editingDeptName.value.trim()) return
+  await deptStore.updateDepartment(id, editingDeptName.value)
+  editingDeptId.value = null
+  showToast('✅ 部門已更新', 'success')
+}
+async function handleRemoveDept(d) {
+  if (!window.confirm(`確定刪除「${d.name}」？`)) return
+  await deptStore.removeDepartment(d.id)
+  showToast(`⛔ 「${d.name}」已刪除`, 'info')
+}
+
+// ── 系統設定 state ───────────────────────────────────────
+const configForm  = ref({ companyName: '' })
+const savingConfig = ref(false)
+
+async function handleSaveConfig() {
+  if (!configForm.value.companyName.trim()) {
+    showToast('請輸入公司名稱', 'warning'); return
+  }
+  savingConfig.value = true
+  try {
+    await settingsStore.updateCompanyName(configForm.value.companyName)
+    showToast('✅ 設定已儲存', 'success')
+  } catch (e) {
+    showToast('❌ 儲存失敗：' + e.message, 'error')
+  } finally {
+    savingConfig.value = false
+  }
+}
+
+const defaultForm = () => ({
+  name: '', email: '', password: '', role: 'employee',
+  department: deptStore.departments[0]?.id || ''
+})
 const userForm = ref(defaultForm())
 
 // ── Fetch ────────────────────────────────────────────────
@@ -330,8 +454,9 @@ function roleLabel(role) {
   return { admin: '管理員', supervisor: '主管', employee: '員工' }[role] || role
 }
 function roleBadgeClass(role) { return '' }
-function deptLabel(dept) {
-  return { sales: '業務部', service: '服務廠', management: '管理部', all: '全部' }[dept] || dept
+function deptLabel(deptId) {
+  if (deptId === 'all') return '全部'
+  return deptStore.departments.find(d => d.id === deptId)?.name || deptId
 }
 
 function showToast(message, type = 'info') {
@@ -340,7 +465,10 @@ function showToast(message, type = 'info') {
   setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 3500)
 }
 
-onMounted(fetchUsers)
+onMounted(async () => {
+  await Promise.all([fetchUsers(), deptStore.fetchDepartments(), settingsStore.fetchSettings()])
+  configForm.value.companyName = settingsStore.companyName
+})
 </script>
 
 <style scoped>
