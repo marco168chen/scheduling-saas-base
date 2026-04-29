@@ -164,12 +164,21 @@
       <div class="card">
         <div class="card-title" style="margin-bottom: 16px;">系統資訊</div>
         <div class="info-grid">
-          <div class="info-item"><span class="info-label">系統名稱</span><span>頂立汽車 排班系統 v1.0</span></div>
-          <div class="info-item"><span class="info-label">目前部門</span><span>業務部（其他部門陸續推出）</span></div>
-          <div class="info-item"><span class="info-label">班別設定</span><span>一班・二班（08:30–20:00）、三班（週六 14:00–18:00）</span></div>
-          <div class="info-item"><span class="info-label">一例一休</span><span>自動標示例假日/休息日</span></div>
+          <div class="info-item">
+            <span class="info-label">公司名稱</span>
+            <span>{{ settingsStore.companyName }}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">目前部門</span>
+            <span>{{ deptStore.departments.map(d => d.name).join('・') || '尚未設定' }}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">班別設定</span>
+            <span>{{ shiftSummary }}</span>
+          </div>
+          <div class="info-item"><span class="info-label">一例一休</span><span>自動標示例假日／休息日</span></div>
           <div class="info-item"><span class="info-label">假日資料</span><span>已匯入 2026 年中華民國行政假日</span></div>
-          <div class="info-item"><span class="info-label">建立日期</span><span>2026 年</span></div>
+          <div class="info-item"><span class="info-label">系統版本</span><span>排班系統 v1.0</span></div>
         </div>
       </div>
     </div>
@@ -254,14 +263,22 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { collection, getDocs, doc, setDoc, updateDoc, query, orderBy } from 'firebase/firestore'
 import { db } from '../firebase.js'
 import { useAuthStore, useDepartmentStore, useSettingsStore } from '../stores/index.js'
+import { SHIFT_TYPES } from '../utils/scheduleRules.js'
 
 const authStore = useAuthStore()
 const deptStore = useDepartmentStore()
 const settingsStore = useSettingsStore()
+
+const shiftSummary = computed(() =>
+  Object.values(SHIFT_TYPES)
+    .filter(s => s.id !== 'off' && s.id !== 'leave')
+    .map(s => s.timeRange ? `${s.name}（${s.timeRange}）` : s.name)
+    .join('・')
+)
 const isDemoMode = authStore.isDemoMode
 
 const activeTab  = ref('users')
