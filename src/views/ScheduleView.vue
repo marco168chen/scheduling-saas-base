@@ -575,18 +575,20 @@ function autoFillAll() {
 function onShiftChange(empId, dateStr, value) {
   scheduleStore.setShift(empId, dateStr, value)
 
-  // Auto: if weekend shift -> mark Tuesday as off
-  const date = new Date(dateStr)
-  const dow = date.getDay()
-  if ((dow === 6 || dow === 0) && value && value !== 'off' && value !== 'leave' && value !== '') {
-    let tuesdayDate = new Date(date)
-    if (dow === 6) tuesdayDate.setDate(date.getDate() + 3)
-    else tuesdayDate.setDate(date.getDate() + 2)
-    const tuesdayStr = formatDate(tuesdayDate)
-    const currentTue = scheduleStore.getShift(empId, tuesdayStr)
-    if (!currentTue || currentTue === '') {
-      scheduleStore.setShift(empId, tuesdayStr, 'off')
-      showToast(`已自動標記 ${tuesdayStr} (週二) 為補休`, 'info')
+  // 週末補休自動標記（需在系統設定中開啟）
+  if (settingsStore.compensatoryEnabled) {
+    const date = new Date(dateStr)
+    const dow = date.getDay()
+    if ((dow === 6 || dow === 0) && value && value !== 'off' && value !== 'leave' && value !== '') {
+      let tuesdayDate = new Date(date)
+      if (dow === 6) tuesdayDate.setDate(date.getDate() + 3)
+      else tuesdayDate.setDate(date.getDate() + 2)
+      const tuesdayStr = formatDate(tuesdayDate)
+      const currentTue = scheduleStore.getShift(empId, tuesdayStr)
+      if (!currentTue || currentTue === '') {
+        scheduleStore.setShift(empId, tuesdayStr, 'off')
+        showToast(`已自動標記 ${tuesdayStr} (週二) 為補休`, 'info')
+      }
     }
   }
 }

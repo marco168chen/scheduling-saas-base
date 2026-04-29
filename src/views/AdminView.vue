@@ -148,9 +148,17 @@
           <label class="form-label">公司名稱</label>
           <input v-model="configForm.companyName" type="text" class="form-control"
             placeholder="例：頂立汽車" style="max-width:320px;" />
-          <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">顯示於排班表標題與 Excel 匯出</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">顯示於登入頁、側欄、排班表與 Excel 匯出</div>
         </div>
-        <div style="margin-top:16px;">
+        <div class="form-group" style="margin-top:16px;">
+          <label class="form-label">週末補休自動標記</label>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+            <input type="checkbox" v-model="configForm.compensatoryEnabled" style="width:16px;height:16px;" />
+            <span style="font-size:13px;">員工週六/日值班時，自動將下週二標記為補休</span>
+          </label>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">頂立汽車等有補休規定的公司才需要開啟</div>
+        </div>
+        <div style="margin-top:20px;">
           <button class="btn btn-primary" @click="handleSaveConfig" :disabled="savingConfig">
             <span v-if="savingConfig" class="spinner" style="width:12px;height:12px;"></span>
             <span v-else>儲存設定</span>
@@ -318,7 +326,7 @@ async function handleRemoveDept(d) {
 }
 
 // ── 系統設定 state ───────────────────────────────────────
-const configForm  = ref({ companyName: '' })
+const configForm  = ref({ companyName: '', compensatoryEnabled: false })
 const savingConfig = ref(false)
 
 async function handleSaveConfig() {
@@ -327,7 +335,7 @@ async function handleSaveConfig() {
   }
   savingConfig.value = true
   try {
-    await settingsStore.updateCompanyName(configForm.value.companyName)
+    await settingsStore.saveSettings(configForm.value)
     showToast('✅ 設定已儲存', 'success')
   } catch (e) {
     showToast('❌ 儲存失敗：' + e.message, 'error')
@@ -485,6 +493,7 @@ function showToast(message, type = 'info') {
 onMounted(async () => {
   await Promise.all([fetchUsers(), deptStore.fetchDepartments(), settingsStore.fetchSettings()])
   configForm.value.companyName = settingsStore.companyName
+  configForm.value.compensatoryEnabled = settingsStore.compensatoryEnabled
 })
 </script>
 

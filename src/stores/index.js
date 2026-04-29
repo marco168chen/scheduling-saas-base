@@ -482,6 +482,7 @@ export const useCleaningAreaStore = defineStore('cleaningAreas', () => {
 // ════════════════════════════════════════════════════════
 export const useSettingsStore = defineStore('settings', () => {
   const companyName = ref('我的公司')
+  const compensatoryEnabled = ref(false)
   const loading = ref(false)
 
   async function fetchSettings() {
@@ -490,9 +491,13 @@ export const useSettingsStore = defineStore('settings', () => {
       if (isDemoMode()) {
         const saved = lsGet('settings_general')
         if (saved?.companyName) companyName.value = saved.companyName
+        if (saved?.compensatoryEnabled !== undefined) compensatoryEnabled.value = saved.compensatoryEnabled
       } else {
         const docSnap = await getDoc(doc(db, 'settings', 'general'))
-        if (docSnap.exists()) companyName.value = docSnap.data().companyName || '我的公司'
+        if (docSnap.exists()) {
+          companyName.value = docSnap.data().companyName || '我的公司'
+          compensatoryEnabled.value = docSnap.data().compensatoryEnabled ?? false
+        }
       }
     } catch (e) {
       console.error('取得設定失敗', e)
@@ -501,16 +506,18 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function updateCompanyName(name) {
+  async function saveSettings({ companyName: name, compensatoryEnabled: comp }) {
     companyName.value = name.trim()
+    compensatoryEnabled.value = comp
+    const data = { companyName: name.trim(), compensatoryEnabled: comp }
     if (isDemoMode()) {
-      lsSet('settings_general', { companyName: name.trim() })
+      lsSet('settings_general', data)
     } else {
-      await setDoc(doc(db, 'settings', 'general'), { companyName: name.trim() }, { merge: true })
+      await setDoc(doc(db, 'settings', 'general'), data, { merge: true })
     }
   }
 
-  return { companyName, loading, fetchSettings, updateCompanyName }
+  return { companyName, compensatoryEnabled, loading, fetchSettings, saveSettings }
 })
 
 // ════════════════════════════════════════════════════════

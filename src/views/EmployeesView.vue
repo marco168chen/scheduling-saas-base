@@ -10,6 +10,15 @@
       </button>
     </div>
 
+    <!-- 部門切換 -->
+    <div v-if="deptStore.departments.length > 1" class="tabs" style="margin-bottom:16px;">
+      <button
+        v-for="d in deptStore.departments" :key="d.id"
+        :class="['tab', { active: currentDept === d.id }]"
+        @click="switchDept(d.id)"
+      >{{ d.name }}</button>
+    </div>
+
     <!-- Loading -->
     <div v-if="loading" class="loading-overlay">
       <div class="spinner"></div> 載入中...
@@ -202,6 +211,11 @@ function showToast(message, type = 'info') {
   const id = Date.now()
   toasts.value.push({ id, message, type })
   setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 3000)
+}
+
+async function switchDept(deptId) {
+  currentDept.value = deptId
+  await employeeStore.fetchEmployees(deptId)
 }
 
 onMounted(async () => {
