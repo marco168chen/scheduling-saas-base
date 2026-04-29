@@ -13,7 +13,7 @@ const C = {
   holBg:    'FFFFE8E8',
   statYell: 'FFFFF9C4',
   statGrn:  'FFF0F9F0',
-  cleanPurp:'FFEEDE0F5',
+  cleanPurp:'FFEDE0F5',
   annPurp:  'FFE8D5F0',
   wkText:   'FF7A8A9A',
   satText:  'FFB45309',
@@ -51,13 +51,12 @@ export async function exportScheduleToExcel(
   const rocYear = toROCYear(year)
 
   // ExcelJS 欄索引（1-indexed）
-  // Col 1: 姓名, Col 2..daysInMonth+1: 日期, Col daysInMonth+2: gap
-  // Col daysInMonth+3: 清掃區域, Col daysInMonth+4: 負責人
+  // Col 1: 姓名, Col 2..daysInMonth+1: 日期
+  // 清掃欄固定在 col 8-9（= 日期第 7-8 天，設較寬欄寬，置中顯示）
   const LAST_DAY_COL = daysInMonth + 1
-  const GAP_COL      = daysInMonth + 2
-  const CLEAN_COL    = daysInMonth + 3
-  const PERSON_COL   = daysInMonth + 4
-  const LAST_COL     = PERSON_COL
+  const CLEAN_COL    = 8   // 日期第 7 天欄位，設寬欄顯示清掃區域
+  const PERSON_COL   = 9   // 日期第 8 天欄位，設寬欄顯示負責人
+  const LAST_COL     = LAST_DAY_COL
 
   const wb = new ExcelJS.Workbook()
   const sheetName = `${departmentName}_${rocYear}年${month}月`.slice(0, 31)
@@ -74,10 +73,12 @@ export async function exportScheduleToExcel(
 
   // ── 欄寬 ──────────────────────────────────────────────────
   ws.getColumn(1).width = 11
-  for (let i = 0; i < daysInMonth; i++) ws.getColumn(2 + i).width = 3.2
-  ws.getColumn(GAP_COL).width   = 0.5
-  ws.getColumn(CLEAN_COL).width = 12
-  ws.getColumn(PERSON_COL).width = 9
+  for (let i = 0; i < daysInMonth; i++) {
+    const col = 2 + i
+    if (col === CLEAN_COL)       ws.getColumn(col).width = 11  // 清掃區域
+    else if (col === PERSON_COL) ws.getColumn(col).width = 8   // 負責人
+    else                         ws.getColumn(col).width = 3.2
+  }
 
   let r = 1  // 目前列（1-indexed）
 
@@ -165,11 +166,12 @@ export async function exportScheduleToExcel(
   slCell.fill  = fill(C.statYell); slCell.alignment = { horizontal: 'center', vertical: 'middle' }
   slCell.border = thinBorder
 
-  const statHeaders = ['上班日', '休假日', '請假日', '假日上班']
+  const statHeaders = ['上班', '休假', '請假', '假日班']
   statHeaders.forEach((h, i) => {
     const c = ws.getCell(r, 2 + i)
-    c.value = h; c.font = { bold: true, size: 10 }
-    c.fill  = fill(C.statYell); c.alignment = { horizontal: 'center', vertical: 'middle' }
+    c.value = h; c.font = { bold: true, size: 9 }
+    c.fill  = fill(C.statYell)
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
     c.border = thinBorder
   })
 
