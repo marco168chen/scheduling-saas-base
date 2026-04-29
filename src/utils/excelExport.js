@@ -22,6 +22,12 @@ export function exportScheduleToExcel(
 
   const rocYear = toROCYear(year)
 
+  // ── 欄位索引常數 ─────────────────────────────────────────
+  // 排班區：col 0 = 姓名，col 1..daysInMonth = 日期
+  // 統計區（與排班共用前幾欄）：col 0 = 員工名, col 1-4 = 數字統計
+  // 清掃區：col daysInMonth+2, +3（獨立，不與日期欄衝突）
+  const CLEAN_COL = daysInMonth + 2   // 清掃區域欄起始
+
   // ── Styles ───────────────────────────────────────────────
   const border = {
     top:    { style: 'thin', color: { rgb: 'CCCCCC' } },
@@ -29,27 +35,33 @@ export function exportScheduleToExcel(
     left:   { style: 'thin', color: { rgb: 'CCCCCC' } },
     right:  { style: 'thin', color: { rgb: 'CCCCCC' } },
   }
-  const centerAlign = { horizontal: 'center', vertical: 'center', wrapText: true }
-  const leftAlign   = { horizontal: 'left',   vertical: 'center', wrapText: true }
+  const noWrap    = { horizontal: 'left',   vertical: 'center' }
+  const centerNoW = { horizontal: 'center', vertical: 'center' }
+  const centerW   = { horizontal: 'center', vertical: 'center', wrapText: true }
 
   const s = {
-    title:     { font: { bold: true, sz: 14 }, alignment: centerAlign },
-    colHead:   { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerAlign, border },
-    dayNum:    { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerAlign, border },
-    dayNumWE:  { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3CD' } }, alignment: centerAlign, border },
-    dayNumHol: { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFD9D9' } }, alignment: centerAlign, border },
-    dayWk:     { font: { sz: 10, color: { rgb: '7A8A9A' } }, fill: { patternType: 'solid', fgColor: { rgb: 'EBF3FB' } }, alignment: centerAlign, border },
-    dayWkSat:  { font: { sz: 10, color: { rgb: 'B45309' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FEF9EE' } }, alignment: centerAlign, border },
-    dayWkSun:  { font: { sz: 10, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3F3' } }, alignment: centerAlign, border },
-    dayWkHol:  { font: { sz: 10, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFE8E8' } }, alignment: centerAlign, border },
-    cell:      { font: { sz: 10 }, alignment: centerAlign, border },
-    nameCell:  { font: { sz: 10 }, alignment: leftAlign, border },
-    statCell:  { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'F0F9F0' } }, alignment: centerAlign, border },
-    summLabel: { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF9C4' } }, alignment: centerAlign, border },
-    summHead:  { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF9C4' } }, alignment: centerAlign, border },
-    cleanHead: { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: centerAlign, border },
-    cleanCell: { font: { sz: 10 }, alignment: leftAlign, border },
-    annHead:   { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'E8D5F0' } }, alignment: centerAlign, border },
+    title:     { font: { bold: true, sz: 14 }, alignment: centerNoW },
+    colHead:   { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerNoW, border },
+    dayNum:    { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'D6E4F0' } }, alignment: centerNoW, border },
+    dayNumWE:  { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3CD' } }, alignment: centerNoW, border },
+    dayNumHol: { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFD9D9' } }, alignment: centerNoW, border },
+    dayWk:     { font: { sz: 10, color: { rgb: '7A8A9A' } }, fill: { patternType: 'solid', fgColor: { rgb: 'EBF3FB' } }, alignment: centerNoW, border },
+    dayWkSat:  { font: { sz: 10, color: { rgb: 'B45309' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FEF9EE' } }, alignment: centerNoW, border },
+    dayWkSun:  { font: { sz: 10, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF3F3' } }, alignment: centerNoW, border },
+    dayWkHol:  { font: { sz: 10, color: { rgb: 'DC2626' } }, fill: { patternType: 'solid', fgColor: { rgb: 'FFE8E8' } }, alignment: centerNoW, border },
+    cell:      { font: { sz: 10 }, alignment: centerNoW, border },
+    nameCell:  { font: { sz: 10 }, alignment: noWrap, border },
+    // 統計區（不換行，數字欄位窄仍可顯示）
+    summLabel: { font: { bold: true, sz: 11 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF9C4' } }, alignment: centerW, border },
+    summHead:  { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF9C4' } }, alignment: centerNoW, border },
+    statName:  { font: { sz: 10 }, alignment: noWrap, border },
+    statNum:   { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'F0F9F0' } }, alignment: centerNoW, border },
+    // 清掃區（不換行）
+    cleanHead: { font: { bold: true, sz: 10 }, fill: { patternType: 'solid', fgColor: { rgb: 'EDE0F5' } }, alignment: centerNoW, border },
+    cleanName: { font: { sz: 10 }, alignment: noWrap, border },
+    cleanPers: { font: { sz: 10 }, alignment: noWrap, border },
+    // 公告欄
+    annHead:   { font: { bold: true, sz: 12 }, fill: { patternType: 'solid', fgColor: { rgb: 'E8D5F0' } }, alignment: centerNoW, border },
     annCell:   { font: { sz: 10 }, alignment: { horizontal: 'left', vertical: 'top', wrapText: true }, border },
   }
 
@@ -79,12 +91,12 @@ export function exportScheduleToExcel(
 
   let rowIdx = 0
 
-  // Row 0: 標題（跨欄置中）
+  // ── Row 0: 標題（跨欄置中） ──────────────────────────────
   aoa.push([`${departmentName} 排班表　民國 ${rocYear} 年 ${month} 月`])
   markStyle(rowIdx, 0, s.title)
   rowIdx++
 
-  // Row 1: 欄位名稱 + 日期數字
+  // ── Row 1: 欄位名稱 + 日期數字 ──────────────────────────
   const numRow = ['姓名']
   markStyle(rowIdx, 0, s.colHead)
   days.forEach((date, i) => {
@@ -94,7 +106,7 @@ export function exportScheduleToExcel(
   aoa.push(numRow)
   rowIdx++
 
-  // Row 2: 星期名稱
+  // ── Row 2: 星期名稱 ──────────────────────────────────────
   const wkRow = ['']
   days.forEach((date, i) => {
     wkRow.push(WEEKDAY_NAMES[date.getDay()])
@@ -133,61 +145,56 @@ export function exportScheduleToExcel(
     rowIdx++
   })
 
-  // ── 統計摘要 + 清掃區域（並排，統計左、清掃右）──────────
+  // ── 統計摘要（左）+ 清掃區域（右）並排 ────────────────────
+  // 統計欄：col 0 = 員工名（11 wch）, col 1-4 = 數字（共用日期欄寬，夠放兩位數）
+  // 清掃欄：col CLEAN_COL, CLEAN_COL+1（獨立寬欄，不與日期欄衝突）
   aoa.push([])
   rowIdx++
 
-  // 欄位定義：stats 用 cols 0-5，gap at 6，cleaning 用 cols 7-8
-  const STAT_START  = 1   // 姓名欄
-  const CLEAN_START = 7   // 清掃區域欄
-
-  const statCleanHeaderRow = rowIdx
+  const statSectionStart = rowIdx
+  const bodyRows = Math.max(employees.length, cleaningAreas.length)
 
   // 標頭列
-  const hRow = new Array(CLEAN_START + 2).fill('')
-  hRow[0]             = '統計摘要'
-  hRow[STAT_START]     = '姓名'
-  hRow[STAT_START + 1] = '上班日'
-  hRow[STAT_START + 2] = '休假日'
-  hRow[STAT_START + 3] = '請假日'
-  hRow[STAT_START + 4] = '假日上班'
-  hRow[CLEAN_START]    = '清掃區域'
-  hRow[CLEAN_START + 1] = '負責人'
+  const hRow = new Array(CLEAN_COL + 2).fill('')
+  hRow[0]         = '統計摘要'
+  hRow[1]         = '上班日'
+  hRow[2]         = '休假日'
+  hRow[3]         = '請假日'
+  hRow[4]         = '假日上班'
+  hRow[CLEAN_COL]     = '清掃區域'
+  hRow[CLEAN_COL + 1] = '負責人'
 
   markStyle(rowIdx, 0, s.summLabel)
-  ;[STAT_START, STAT_START+1, STAT_START+2, STAT_START+3, STAT_START+4]
-    .forEach(c => markStyle(rowIdx, c, s.summHead))
-  markStyle(rowIdx, CLEAN_START,     s.cleanHead)
-  markStyle(rowIdx, CLEAN_START + 1, s.cleanHead)
+  ;[1, 2, 3, 4].forEach(c => markStyle(rowIdx, c, s.summHead))
+  markStyle(rowIdx, CLEAN_COL,     s.cleanHead)
+  markStyle(rowIdx, CLEAN_COL + 1, s.cleanHead)
   aoa.push(hRow)
   rowIdx++
 
-  // 資料列（員工統計 + 清掃區域並排）
-  const bodyRows = Math.max(employees.length, cleaningAreas.length)
+  // 資料列
   for (let i = 0; i < bodyRows; i++) {
     const emp  = employees[i]
     const area = cleaningAreas[i]
-    const row  = new Array(CLEAN_START + 2).fill('')
+    const row  = new Array(CLEAN_COL + 2).fill('')
 
     if (emp) {
       const st = statsMap[emp.id] || { work: 0, off: 0, leave: 0, holidayWork: 0 }
-      row[STAT_START]     = emp.name
-      row[STAT_START + 1] = st.work
-      row[STAT_START + 2] = st.off
-      row[STAT_START + 3] = st.leave
-      row[STAT_START + 4] = st.holidayWork
-      markStyle(rowIdx, STAT_START, s.nameCell)
-      ;[STAT_START+1, STAT_START+2, STAT_START+3, STAT_START+4]
-        .forEach(c => markStyle(rowIdx, c, s.statCell))
+      row[0] = emp.name
+      row[1] = st.work
+      row[2] = st.off
+      row[3] = st.leave
+      row[4] = st.holidayWork
+      markStyle(rowIdx, 0, s.statName)
+      ;[1, 2, 3, 4].forEach(c => markStyle(rowIdx, c, s.statNum))
     }
 
     if (area) {
       const empId = cleaningData[area.id] || ''
       const assignedEmp = employees.find(e => e.id === empId)
-      row[CLEAN_START]     = area.name
-      row[CLEAN_START + 1] = assignedEmp ? assignedEmp.name : '未指派'
-      markStyle(rowIdx, CLEAN_START,     s.nameCell)
-      markStyle(rowIdx, CLEAN_START + 1, s.cleanCell)
+      row[CLEAN_COL]     = area.name
+      row[CLEAN_COL + 1] = assignedEmp ? assignedEmp.name : '未指派'
+      markStyle(rowIdx, CLEAN_COL,     s.cleanName)
+      markStyle(rowIdx, CLEAN_COL + 1, s.cleanPers)
     }
 
     aoa.push(row)
@@ -223,25 +230,34 @@ export function exportScheduleToExcel(
   })
 
   // ── 合併儲存格 ────────────────────────────────────────────
+  const lastCol = CLEAN_COL + 1
   const merges = [
-    // 標題跨欄置中
-    { s: { r: 0, c: 0 }, e: { r: 0, c: daysInMonth } },
-    // 統計摘要 垂直合併（標頭列 + 所有資料列）
-    { s: { r: statCleanHeaderRow, c: 0 }, e: { r: statCleanHeaderRow + bodyRows, c: 0 } },
+    // 標題跨欄置中（含清掃欄）
+    { s: { r: 0, c: 0 }, e: { r: 0, c: lastCol } },
+    // 統計摘要 標頭列 col 0 垂直合併（含所有資料列）
+    { s: { r: statSectionStart, c: 0 }, e: { r: statSectionStart + bodyRows, c: 0 } },
   ]
   if (annHeaderRow >= 0) {
-    merges.push({ s: { r: annHeaderRow, c: 0 }, e: { r: annHeaderRow, c: daysInMonth } })
-    merges.push({ s: { r: annTextRow,   c: 0 }, e: { r: annTextRow,   c: daysInMonth } })
+    merges.push({ s: { r: annHeaderRow, c: 0 }, e: { r: annHeaderRow, c: lastCol } })
+    merges.push({ s: { r: annTextRow,   c: 0 }, e: { r: annTextRow,   c: lastCol } })
   }
   ws['!merges'] = merges
 
-  // 欄寬
+  // ── 欄寬 ──────────────────────────────────────────────────
+  // col 0 (11 wch): 員工名 + 統計區員工名（同一欄，寬度夠）
+  // col 1-daysInMonth (3.2 wch): 日期欄，兼用於統計數字
+  // col daysInMonth+1 (0.4 wch): 空隙
+  // col CLEAN_COL (12 wch): 清掃區域（獨立寬欄）
+  // col CLEAN_COL+1 (9 wch): 負責人（獨立寬欄）
   ws['!cols'] = [
-    { wch: 9 },                          // col 0: 姓名/統計摘要
-    ...days.map(() => ({ wch: 3.0 })),   // 日期欄
+    { wch: 11 },
+    ...days.map(() => ({ wch: 3.2 })),
+    { wch: 0.4 },
+    { wch: 12 },
+    { wch: 9 },
   ]
 
-  // 列高
+  // ── 列高 ──────────────────────────────────────────────────
   ws['!rows'] = [
     { hpt: 24 }, // 標題
     { hpt: 20 }, // 日期數字列
