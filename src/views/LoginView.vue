@@ -4,7 +4,7 @@
     <div class="login-brand">
       <div class="brand-content">
         <div class="brand-icon">🚗</div>
-        <h1 class="brand-title">頂立汽車</h1>
+        <h1 class="brand-title">{{ settingsStore.companyName }}</h1>
         <p class="brand-sub">內部排班系統・Internal Use Only</p>
         <div class="brand-features">
           <div class="brand-feature">✔ 業務部排班管理</div>
@@ -21,7 +21,7 @@
       <div class="login-form-content">
         <div class="login-form-header">
           <h2 class="login-form-title">登入系統</h2>
-          <p class="login-form-sub">頂立汽車・內部排班系統</p>
+          <p class="login-form-sub">{{ settingsStore.companyName }}・內部排班系統</p>
         </div>
 
         <div v-if="error" class="alert alert-danger">
@@ -90,19 +90,22 @@
           </div>
         </div>
 
-        <p class="login-footer">頂立汽車內部系統・如有問題請聯繫 IT 管理員</p>
+        <p class="login-footer">{{ settingsStore.companyName }}・如有問題請聯繫管理員</p>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/index.js'
+import { useAuthStore, useSettingsStore } from '../stores/index.js'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const settingsStore = useSettingsStore()
+
+onMounted(() => settingsStore.fetchSettings())
 
 const form = ref({ email: '', password: '' })
 const loading = ref(false)
