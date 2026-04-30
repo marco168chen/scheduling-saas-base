@@ -6,14 +6,16 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import {
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth'
 import {
   doc, getDoc, setDoc, collection, getDocs,
-  updateDoc, deleteDoc, query, orderBy
+  updateDoc, deleteDoc, query, orderBy,
+  serverTimestamp, runTransaction
 } from 'firebase/firestore'
-import { auth, db } from '../firebase.js'
+import { auth, db, secondaryAuth } from '../firebase.js'
 import { ROC_HOLIDAYS_2026, HOLIDAYS_DATA_VERSION } from '../utils/holidays.js'
 
 // ── 偵測是否為試用模式 ──────────────────────────────────
@@ -139,10 +141,34 @@ export const useAuthStore = defineStore('auth', () => {
     userProfile.value = null
   }
 
+  // 建立員工帳號（合成 email = empNo@punch.local，PIN 為密碼）
+  async function createEmployeeAccount(empNo, pin, { name, role, department, empId }) {
+    if (isDemoMode()) throw new Error('試用模式不支援建立帳號，請使用正式 Firebase 專案')
+    const email = `${empNo.toLowerCase()}@punch.local`
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, email, pin)
+    const newUid = cred.user.uid
+    await signOut(secondaryAuth)
+    await setDoc(doc(db, 'users', newUid), {
+      name, role: role || 'employee', department, empNo,
+      createdAt: new Date(),
+    })
+    if (empId) await updateDoc(doc(db, 'employees', empId), { authUid: newUid })
+    return newUid
+  }
+
+  // 以員工編號 + PIN 登入（打卡頁專用）
+  async function loginByEmpNo(empNo, pin) {
+    const email = `${empNo.toLowerCase()}@punch.local`
+    const result = await signInWithEmailAndPassword(auth, email, pin)
+    await fetchUserProfile(result.user.uid)
+    return result
+  }
+
   return {
     user, userProfile, loading,
     isAdmin, isSupervisor, isEmployee,
-    initAuth, login, demoLogin, logout, fetchUserProfile,
+    initAuth, login, loginByEmpNo, demoLogin, logout, fetchUserProfile,
+    createEmployeeAccount,
     isDemoMode: computed(() => isDemoMode())
   }
 })
@@ -153,18 +179,21 @@ export const useAuthStore = defineStore('auth', () => {
 export const useEmployeeStore = defineStore('employees', () => {
   const employees = ref([])
   const loading = ref(false)
+  const _lastDept = ref('sales')  // 記住最後查詢的部門
 
-  async function fetchEmployees(department = 'sales') {
+  async function fetchEmployees(department = _lastDept.value, includeInactive = false) {
+    _lastDept.value = department
     loading.value = true
     try {
       if (isDemoMode()) {
-        employees.value = (lsGet(`employees_${department}`) || []).filter(e => e.active !== false)
+        const all = lsGet(`employees_${department}`) || []
+        employees.value = includeInactive ? all : all.filter(e => e.active !== false)
       } else {
         const q = query(collection(db, 'employees'), orderBy('name'))
         const snapshot = await getDocs(q)
         employees.value = snapshot.docs
           .map(d => ({ id: d.id, ...d.data() }))
-          .filter(e => e.department === department && e.active !== false)
+          .filter(e => e.department === department && (includeInactive || e.active !== false))
       }
     } catch (e) {
       console.error('取得員工資料失敗', e)
@@ -173,61 +202,93 @@ export const useEmployeeStore = defineStore('employees', () => {
     }
   }
 
-  async function addEmployee(data) {
+  // 產生下一個員工編號（查全部員工取最大流水號 +1）
+  async function generateNextEmpNo() {
+    const settingsStore = useSettingsStore()
+    const prefixEnabled = settingsStore.empNoPrefixEnabled
+    const prefix = prefixEnabled ? (settingsStore.empNoPrefix || '').toUpperCase() : ''
+    let maxNum = 0
+    const extractNum = (empNo) => {
+      if (!empNo) return 0
+      const numStr = prefix ? empNo.replace(new RegExp('^' + prefix, 'i'), '') : empNo
+      const n = parseInt(numStr, 10)
+      return isNaN(n) ? 0 : n
+    }
     if (isDemoMode()) {
-      const key = `employees_${data.department}`
+      employees.value.forEach(e => { maxNum = Math.max(maxNum, extractNum(e.empNo)) })
+    } else {
+      const snap = await getDocs(collection(db, 'employees'))
+      snap.docs.forEach(d => { maxNum = Math.max(maxNum, extractNum(d.data().empNo)) })
+    }
+    return prefix + String(maxNum + 1).padStart(4, '0')
+  }
+
+  async function addEmployee(data) {
+    const { pin, ...empData } = data  // PIN 不儲存至 Firestore
+
+    if (isDemoMode()) {
+      const key = `employees_${empData.department}`
       const list = lsGet(key) || []
-      const newEmp = { ...data, id: 'emp_' + Date.now(), active: true, createdAt: new Date().toISOString() }
+      const newEmp = { ...empData, id: 'emp_' + Date.now(), active: true, createdAt: new Date().toISOString() }
       list.push(newEmp)
       lsSet(key, list)
-      await fetchEmployees(data.department)
-    } else {
-      const docRef = doc(collection(db, 'employees'))
-      await setDoc(docRef, { ...data, active: true, createdAt: new Date() })
-      await fetchEmployees(data.department)
+      await fetchEmployees(empData.department)
+      return
     }
+
+    const docRef = doc(collection(db, 'employees'))
+    await setDoc(docRef, { ...empData, active: true, createdAt: new Date() })
+
+    if (pin && empData.empNo) {
+      const authStore = useAuthStore()
+      await authStore.createEmployeeAccount(empData.empNo, pin, {
+        name: empData.name,
+        role: 'employee',
+        department: empData.department,
+        empId: docRef.id,
+      })
+    }
+
+    await fetchEmployees(empData.department)
   }
 
   async function updateEmployee(id, data) {
     if (isDemoMode()) {
-      // Find which department key
-      for (const dept of ['sales', 'service', 'management']) {
-        const key = `employees_${dept}`
-        const list = lsGet(key) || []
-        const idx = list.findIndex(e => e.id === id)
-        if (idx !== -1) {
-          list[idx] = { ...list[idx], ...data }
-          lsSet(key, list)
-          break
-        }
-      }
-      await fetchEmployees()
+      const key = `employees_${_lastDept.value}`
+      const list = lsGet(key) || []
+      const idx = list.findIndex(e => e.id === id)
+      if (idx !== -1) { list[idx] = { ...list[idx], ...data }; lsSet(key, list) }
     } else {
       await updateDoc(doc(db, 'employees', id), data)
-      await fetchEmployees()
     }
+    await fetchEmployees()
   }
 
   async function deleteEmployee(id) {
     if (isDemoMode()) {
-      for (const dept of ['sales', 'service', 'management']) {
-        const key = `employees_${dept}`
-        const list = lsGet(key) || []
-        const idx = list.findIndex(e => e.id === id)
-        if (idx !== -1) {
-          list[idx].active = false
-          lsSet(key, list)
-          break
-        }
-      }
-      await fetchEmployees()
+      const key = `employees_${_lastDept.value}`
+      const list = lsGet(key) || []
+      const idx = list.findIndex(e => e.id === id)
+      if (idx !== -1) { list[idx].active = false; lsSet(key, list) }
     } else {
       await updateDoc(doc(db, 'employees', id), { active: false })
-      await fetchEmployees()
     }
+    await fetchEmployees()
   }
 
-  return { employees, loading, fetchEmployees, addEmployee, updateEmployee, deleteEmployee }
+  async function activateEmployee(id) {
+    if (isDemoMode()) {
+      const key = `employees_${_lastDept.value}`
+      const list = lsGet(key) || []
+      const idx = list.findIndex(e => e.id === id)
+      if (idx !== -1) { list[idx].active = true; lsSet(key, list) }
+    } else {
+      await updateDoc(doc(db, 'employees', id), { active: true })
+    }
+    await fetchEmployees(_lastDept.value, true)  // 保持顯示停用員工狀態
+  }
+
+  return { employees, loading, fetchEmployees, generateNextEmpNo, addEmployee, updateEmployee, deleteEmployee, activateEmployee }
 })
 
 // ════════════════════════════════════════════════════════
@@ -296,9 +357,24 @@ export const useScheduleStore = defineStore('schedule', () => {
     return cleaningData.value[areaId] || ''
   }
 
+  async function fetchScheduleRaw(year, month, department = 'sales') {
+    try {
+      if (isDemoMode()) {
+        return lsGet(`schedule_${department}_${year}_${month}`) || {}
+      } else {
+        const docId = `${department}_${year}_${month}`
+        const docSnap = await getDoc(doc(db, 'schedules', docId))
+        return docSnap.exists() ? (docSnap.data().data || {}) : {}
+      }
+    } catch (e) {
+      console.error('取得排班資料失敗', e)
+      return {}
+    }
+  }
+
   return {
     scheduleData, cleaningData, announcement, loading,
-    fetchSchedule, saveSchedule,
+    fetchSchedule, fetchScheduleRaw, saveSchedule,
     setShift, getShift,
     setCleaningAssignment, getCleaningAssignment,
     setAnnouncement
@@ -478,11 +554,121 @@ export const useCleaningAreaStore = defineStore('cleaningAreas', () => {
 })
 
 // ════════════════════════════════════════════════════════
+// Shift Store（班別自訂）
+// ════════════════════════════════════════════════════════
+const SYSTEM_SHIFTS = [
+  { id: 'off',   name: '休假', shortName: '休', color: '#616161', bgColor: '#F5F5F5', timeRange: '', order: 98, isSystem: true },
+  { id: 'leave', name: '請假', shortName: '假', color: '#AD1457', bgColor: '#FCE4EC', timeRange: '', order: 99, isSystem: true },
+]
+const DEFAULT_SHIFTS = [
+  { id: 'shift1', name: '1班', shortName: '1', color: '#1565C0', bgColor: '#E3F2FD', timeRange: '', order: 0, isSystem: false, active: true },
+  { id: 'shift2', name: '2班', shortName: '2', color: '#4527A0', bgColor: '#EDE7F6', timeRange: '', order: 1, isSystem: false, active: true },
+  { id: 'shift3', name: '3班', shortName: '3', color: '#E65100', bgColor: '#FFF8E1', timeRange: '', order: 2, isSystem: false, active: true },
+]
+
+export const useShiftStore = defineStore('shifts', () => {
+  const customShifts = ref([])
+  const loading = ref(false)
+
+  const allShifts = computed(() => [...customShifts.value, ...SYSTEM_SHIFTS])
+  const activeShifts = computed(() => customShifts.value.filter(s => s.active !== false))
+  const shiftsMap = computed(() => {
+    const map = {}
+    allShifts.value.forEach(s => { map[s.id] = s })
+    return map
+  })
+
+  function getShift(id) {
+    return shiftsMap.value[id] || null
+  }
+
+  async function fetchShifts() {
+    loading.value = true
+    try {
+      if (isDemoMode()) {
+        const saved = lsGet('shifts_custom')
+        customShifts.value = saved ?? DEFAULT_SHIFTS.map(s => ({ ...s }))
+      } else {
+        const snap = await getDocs(collection(db, 'shifts'))
+        if (snap.empty) {
+          // 初次使用：把預設班別寫進 Firestore
+          const defaults = DEFAULT_SHIFTS.map(s => ({ ...s }))
+          await Promise.all(defaults.map(s => setDoc(doc(db, 'shifts', s.id), s)))
+          customShifts.value = defaults
+        } else {
+          customShifts.value = snap.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+        }
+      }
+    } catch (e) {
+      console.error('取得班別失敗', e)
+      customShifts.value = DEFAULT_SHIFTS.map(s => ({ ...s }))
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function addShift(data) {
+    const newId = 'shift_' + Date.now()
+    const shift = {
+      id: newId,
+      name: data.name.trim(),
+      shortName: data.shortName?.trim() || data.name.trim().charAt(0),
+      color: data.color || '#1565C0',
+      bgColor: data.bgColor || '#E3F2FD',
+      timeRange: data.timeRange || '',
+      order: customShifts.value.length,
+      isSystem: false,
+      active: true,
+    }
+    if (isDemoMode()) {
+      const list = [...customShifts.value, shift]
+      lsSet('shifts_custom', list)
+      customShifts.value = list
+    } else {
+      await setDoc(doc(db, 'shifts', newId), shift)
+      customShifts.value = [...customShifts.value, shift]
+    }
+    return shift
+  }
+
+  async function updateShift(id, data) {
+    const updated = { ...data }
+    if (isDemoMode()) {
+      const list = customShifts.value.map(s => s.id === id ? { ...s, ...updated } : s)
+      lsSet('shifts_custom', list)
+      customShifts.value = list
+    } else {
+      // setDoc + merge 確保文件不存在時也能寫入
+      await setDoc(doc(db, 'shifts', id), updated, { merge: true })
+      customShifts.value = customShifts.value.map(s => s.id === id ? { ...s, ...updated } : s)
+    }
+  }
+
+  async function removeShift(id) {
+    if (isDemoMode()) {
+      const list = customShifts.value.filter(s => s.id !== id)
+      lsSet('shifts_custom', list)
+      customShifts.value = list
+    } else {
+      await deleteDoc(doc(db, 'shifts', id))
+      customShifts.value = customShifts.value.filter(s => s.id !== id)
+    }
+  }
+
+  return { customShifts, allShifts, activeShifts, shiftsMap, loading, fetchShifts, addShift, updateShift, removeShift, getShift }
+})
+
+// ════════════════════════════════════════════════════════
 // Settings Store（公司名稱等系統設定）
 // ════════════════════════════════════════════════════════
 export const useSettingsStore = defineStore('settings', () => {
   const companyName = ref('我的公司')
   const compensatoryEnabled = ref(false)
+  const minDutyStaff = ref(0)
+  const empNoPrefixEnabled = ref(false)
+  const empNoPrefix = ref('A')
   const loading = ref(false)
 
   async function fetchSettings() {
@@ -492,11 +678,18 @@ export const useSettingsStore = defineStore('settings', () => {
         const saved = lsGet('settings_general')
         if (saved?.companyName) companyName.value = saved.companyName
         if (saved?.compensatoryEnabled !== undefined) compensatoryEnabled.value = saved.compensatoryEnabled
+        if (saved?.minDutyStaff !== undefined) minDutyStaff.value = saved.minDutyStaff
+        if (saved?.empNoPrefixEnabled !== undefined) empNoPrefixEnabled.value = saved.empNoPrefixEnabled
+        if (saved?.empNoPrefix !== undefined) empNoPrefix.value = saved.empNoPrefix
       } else {
         const docSnap = await getDoc(doc(db, 'settings', 'general'))
         if (docSnap.exists()) {
-          companyName.value = docSnap.data().companyName || '我的公司'
-          compensatoryEnabled.value = docSnap.data().compensatoryEnabled ?? false
+          const d = docSnap.data()
+          companyName.value = d.companyName || '我的公司'
+          compensatoryEnabled.value = d.compensatoryEnabled ?? false
+          minDutyStaff.value = d.minDutyStaff ?? 0
+          empNoPrefixEnabled.value = d.empNoPrefixEnabled ?? false
+          empNoPrefix.value = d.empNoPrefix ?? 'A'
         }
       }
     } catch (e) {
@@ -506,10 +699,16 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function saveSettings({ companyName: name, compensatoryEnabled: comp }) {
+  async function saveSettings({ companyName: name, compensatoryEnabled: comp, minDutyStaff: minStaff, empNoPrefixEnabled: prefixEnabled, empNoPrefix: prefix }) {
     companyName.value = name.trim()
     compensatoryEnabled.value = comp
-    const data = { companyName: name.trim(), compensatoryEnabled: comp }
+    minDutyStaff.value = minStaff ?? 0
+    empNoPrefixEnabled.value = prefixEnabled ?? false
+    empNoPrefix.value = prefix ?? 'A'
+    const data = {
+      companyName: name.trim(), compensatoryEnabled: comp, minDutyStaff: minStaff ?? 0,
+      empNoPrefixEnabled: prefixEnabled ?? false, empNoPrefix: prefix ?? 'A',
+    }
     if (isDemoMode()) {
       lsSet('settings_general', data)
     } else {
@@ -517,7 +716,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  return { companyName, compensatoryEnabled, loading, fetchSettings, saveSettings }
+  return { companyName, compensatoryEnabled, minDutyStaff, empNoPrefixEnabled, empNoPrefix, loading, fetchSettings, saveSettings }
 })
 
 // ════════════════════════════════════════════════════════
@@ -596,4 +795,259 @@ export const useDepartmentStore = defineStore('departments', () => {
   }
 
   return { departments, loading, fetchDepartments, addDepartment, updateDepartment, removeDepartment }
+})
+
+// ════════════════════════════════════════════════════════
+// Payroll Store（計薪核心）
+// ════════════════════════════════════════════════════════
+export const usePayrollStore = defineStore('payroll', () => {
+
+  function calculate(employees, scheduleData, shifts, year, month, holidayMap, attendanceData = {}) {
+    const shiftMap = {}
+    shifts.forEach(s => { shiftMap[s.id] = s })
+
+    const allDays = []
+    const daysInMonth = new Date(year, month, 0).getDate()
+    for (let d = 1; d <= daysInMonth; d++) {
+      const date = new Date(year, month - 1, d)
+      const y = date.getFullYear()
+      const m = String(date.getMonth() + 1).padStart(2, '0')
+      const dd = String(date.getDate()).padStart(2, '0')
+      const dateStr = `${y}-${m}-${dd}`
+      allDays.push({ dateStr, dow: date.getDay(), isHol: !!holidayMap[dateStr] })
+    }
+
+    // 計算實際計薪分鐘（整數，避免浮點數累積誤差）
+    const calcMins = (ci, co, brk = 0) => {
+      if (!ci || !co) return 0
+      const a = ci.toDate ? ci.toDate() : new Date(ci)
+      const b = co.toDate ? co.toDate() : new Date(co)
+      return Math.max(0, Math.floor((b - a) / 60000) - (Number(brk) || 0))
+    }
+
+    return employees.map(emp => {
+      let workDays = 0, leaveDays = 0, holidayWork = 0
+      let scheduledMinutes = 0  // 從班別定義累加（整數）
+      let actualMinutes = 0     // 從打卡記錄累加（整數）
+      let anomalyDays = 0       // 兼職：已排班但無打卡紀錄
+
+      const isParttime = emp.employeeType === 'parttime'
+      const empUid = emp.authUid || null
+      const empAtt = empUid ? (attendanceData[empUid] || {}) : null
+
+      allDays.forEach(({ dateStr, dow, isHol }) => {
+        const shiftId = scheduleData[emp.id]?.[dateStr] || ''
+        if (shiftId && shiftId !== 'off' && shiftId !== 'leave') {
+          workDays++
+          if (dow === 0 || dow === 6 || isHol) holidayWork++
+          const s = shiftMap[shiftId]
+          const shiftMins = s?.paidHours ? Math.round(Number(s.paidHours) * 60) : 0
+          scheduledMinutes += shiftMins
+
+          if (isParttime) {
+            const rec = empAtt?.[dateStr]
+            if (rec && (rec.clockIn || rec.clockInManual)) {
+              actualMinutes += calcMins(rec.clockIn, rec.clockOut, rec.breakMinutes)
+            } else if (empUid) {
+              anomalyDays++  // 有帳號但沒打卡 → 異常
+            } else {
+              actualMinutes += shiftMins  // 無帳號：以排班時數計
+            }
+          }
+        } else if (shiftId === 'leave') {
+          leaveDays++
+        }
+      })
+
+      const paidMinutesTotal = isParttime ? actualMinutes : scheduledMinutes
+      const grossPay = isParttime
+        ? Math.round(paidMinutesTotal / 60 * (emp.hourlyRate || 0))
+        : (emp.monthlySalary || 0)
+
+      return {
+        empId: emp.id,
+        empName: emp.name,
+        employeeType: emp.employeeType || 'fulltime',
+        monthlySalary: emp.monthlySalary || 0,
+        hourlyRate: emp.hourlyRate || 0,
+        workDays, leaveDays, holidayWork,
+        paidMinutesTotal,  // 整數分鐘，無浮點數
+        grossPay,
+        anomalyDays,       // 兼職：需主管確認的天數
+      }
+    })
+  }
+
+  async function savePayroll(year, month, department, items) {
+    const data = {
+      year, month, department,
+      calculatedAt: new Date().toISOString(),
+      items,
+    }
+    if (isDemoMode()) {
+      lsSet(`payroll_${department}_${year}_${month}`, data)
+    } else {
+      const docId = `${department}_${year}_${month}`
+      await setDoc(doc(db, 'payrolls', docId), data)
+    }
+  }
+
+  async function fetchPayroll(year, month, department) {
+    try {
+      if (isDemoMode()) {
+        return lsGet(`payroll_${department}_${year}_${month}`)
+      } else {
+        const docId = `${department}_${year}_${month}`
+        const docSnap = await getDoc(doc(db, 'payrolls', docId))
+        return docSnap.exists() ? docSnap.data() : null
+      }
+    } catch (e) {
+      console.error('取得薪資快照失敗', e)
+      return null
+    }
+  }
+
+  return { calculate, savePayroll, fetchPayroll }
+})
+
+// ════════════════════════════════════════════════════════
+// Attendance Store（打卡系統）
+// ════════════════════════════════════════════════════════
+export const useAttendanceStore = defineStore('attendance', () => {
+
+  // 台灣時間 YYYY-MM-DD
+  function getTodayDate() {
+    return new Date().toLocaleDateString('sv', { timeZone: 'Asia/Taipei' })
+  }
+
+  // 將 Firestore Timestamp 或 ISO 字串轉為 HH:MM 顯示
+  function formatTs(ts) {
+    if (!ts) return null
+    const d = ts.toDate ? ts.toDate() : new Date(ts)
+    return d.toLocaleTimeString('zh-TW', {
+      timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false
+    })
+  }
+
+  // 計算計薪分鐘（整數，避免浮點數）
+  function calcPaidMinutes(clockIn, clockOut, breakMinutes = 0) {
+    if (!clockIn || !clockOut) return 0
+    const ci = clockIn.toDate ? clockIn.toDate() : new Date(clockIn)
+    const co = clockOut.toDate ? clockOut.toDate() : new Date(clockOut)
+    return Math.max(0, Math.floor((co - ci) / 60000) - (Number(breakMinutes) || 0))
+  }
+
+  // 取得今日打卡記錄
+  async function fetchTodayRecord(uid, department) {
+    const date = getTodayDate()
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = now.getMonth() + 1
+    if (isDemoMode()) {
+      return lsGet(`attendance_${department}_${year}_${month}`)?.data?.[uid]?.[date] || null
+    }
+    const snap = await getDoc(doc(db, 'attendances', `${department}_${year}_${month}`))
+    return snap.exists() ? (snap.data()?.data?.[uid]?.[date] || null) : null
+  }
+
+  // 上班打卡（Transaction 防止重複）
+  async function clockIn(uid, empName, department) {
+    const date = getTodayDate()
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = now.getMonth() + 1
+
+    if (isDemoMode()) {
+      const key = `attendance_${department}_${year}_${month}`
+      const stored = lsGet(key) || { data: {} }
+      if (stored.data[uid]?.[date]?.clockIn) throw new Error('今日已打上班卡')
+      if (!stored.data[uid]) stored.data[uid] = {}
+      stored.data[uid][date] = { clockIn: new Date().toISOString(), clockOut: null, empName, note: '', breakMinutes: 0 }
+      lsSet(key, stored)
+      return
+    }
+
+    const docRef = doc(db, 'attendances', `${department}_${year}_${month}`)
+    await runTransaction(db, async (txn) => {
+      const snap = await txn.get(docRef)
+      if (snap.exists() && snap.data()?.data?.[uid]?.[date]?.clockIn) {
+        throw new Error('今日已打上班卡')
+      }
+      const record = { clockIn: serverTimestamp(), clockOut: null, empName, note: '', breakMinutes: 0 }
+      if (!snap.exists()) {
+        txn.set(docRef, { department, year, month, data: { [uid]: { [date]: record } } })
+      } else {
+        txn.update(docRef, { [`data.${uid}.${date}`]: record })
+      }
+    })
+  }
+
+  // 下班打卡
+  async function clockOut(uid, department) {
+    const date = getTodayDate()
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = now.getMonth() + 1
+
+    if (isDemoMode()) {
+      const key = `attendance_${department}_${year}_${month}`
+      const stored = lsGet(key)
+      if (!stored?.data?.[uid]?.[date]?.clockIn) throw new Error('尚未打上班卡')
+      if (stored.data[uid][date].clockOut) throw new Error('今日已打下班卡')
+      stored.data[uid][date].clockOut = new Date().toISOString()
+      lsSet(key, stored)
+      return
+    }
+
+    const docRef = doc(db, 'attendances', `${department}_${year}_${month}`)
+    const snap = await getDoc(docRef)
+    const record = snap.data()?.data?.[uid]?.[date]
+    if (!record?.clockIn) throw new Error('尚未打上班卡')
+    if (record?.clockOut) throw new Error('今日已打下班卡')
+    await updateDoc(docRef, { [`data.${uid}.${date}.clockOut`]: serverTimestamp() })
+  }
+
+  // 取得整月考勤資料（主管用）
+  async function fetchMonthlyAttendance(department, year, month) {
+    if (isDemoMode()) {
+      return lsGet(`attendance_${department}_${year}_${month}`)?.data || {}
+    }
+    const snap = await getDoc(doc(db, 'attendances', `${department}_${year}_${month}`))
+    return snap.exists() ? (snap.data()?.data || {}) : {}
+  }
+
+  // 主管手動補打卡
+  async function manualEntry(uid, empName, department, date, clockInStr, clockOutStr, note = '', breakMinutes = 0) {
+    const [yearStr, monthStr] = date.split('-')
+    const year = Number(yearStr)
+    const month = Number(monthStr)
+    const record = {
+      clockIn: null, clockOut: null,
+      clockInManual: clockInStr || null,
+      clockOutManual: clockOutStr || null,
+      empName, note,
+      breakMinutes: Number(breakMinutes) || 0,
+    }
+    if (isDemoMode()) {
+      const key = `attendance_${department}_${year}_${month}`
+      const stored = lsGet(key) || { data: {} }
+      if (!stored.data[uid]) stored.data[uid] = {}
+      stored.data[uid][date] = record
+      lsSet(key, stored)
+      return
+    }
+    const docRef = doc(db, 'attendances', `${department}_${year}_${month}`)
+    const snap = await getDoc(docRef)
+    if (!snap.exists()) {
+      await setDoc(docRef, { department, year, month, data: { [uid]: { [date]: record } } })
+    } else {
+      await updateDoc(docRef, { [`data.${uid}.${date}`]: record })
+    }
+  }
+
+  return {
+    getTodayDate, formatTs, calcPaidMinutes,
+    fetchTodayRecord, clockIn, clockOut,
+    fetchMonthlyAttendance, manualEntry
+  }
 })

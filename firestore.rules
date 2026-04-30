@@ -1,0 +1,99 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── 輔助函數 ────────────────────────────────────────────
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isSupervisor() {
+      return isAuth() && userRole() in ['supervisor', 'admin'];
+    }
+
+    function isAdmin() {
+      return isAuth() && userRole() == 'admin';
+    }
+
+    // ── 使用者資料 ──────────────────────────────────────────
+    match /users/{uid} {
+      allow read: if isAuth();
+      allow write: if isAdmin() || request.auth.uid == uid;
+    }
+
+    // ── 員工資料 ────────────────────────────────────────────
+    match /employees/{empId} {
+      allow read: if isAuth();
+      allow write: if isSupervisor();
+    }
+
+    // ── 排班 ────────────────────────────────────────────────
+    match /schedules/{docId} {
+      allow read: if isAuth();
+      allow write: if isSupervisor();
+    }
+
+    // ── 班別定義 ────────────────────────────────────────────
+    match /shifts/{shiftId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    // ── 部門 ────────────────────────────────────────────────
+    match /departments/{deptId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    // ── 假日 ────────────────────────────────────────────────
+    match /holidays/{year} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    // ── 清掃區域 ────────────────────────────────────────────
+    match /cleaningAreas/{areaId} {
+      allow read: if isAuth();
+      allow write: if isSupervisor();
+    }
+
+    // ── 系統設定 ────────────────────────────────────────────
+    match /settings/{docId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    // ── 薪資快照 ────────────────────────────────────────────
+    match /payrolls/{docId} {
+      allow read: if isSupervisor();
+      allow write: if isSupervisor();
+    }
+
+    // ── 打卡考勤 ────────────────────────────────────────────
+    // 資料結構：attendances/{dept}_{year}_{month}
+    // data map：{ [uid]: { [date]: { clockIn, clockOut, empName, ... } } }
+    match /attendances/{docId} {
+      // 主管可以完整讀寫（補打卡、查看總表）
+      allow read, write: if isSupervisor();
+
+      // 所有員工可以讀取（查看自己的打卡記錄）
+      allow read: if isAuth();
+
+      // 員工新建月份文件（首次打卡時建立）
+      // 限制：只能包含自己 uid 的資料
+      allow create: if isAuth() &&
+        request.resource.data.data.keys().hasOnly([request.auth.uid]);
+
+      // 員工更新：只能修改自己 uid 的欄位
+      // 防止 A 員工修改 B 員工的打卡記錄
+      allow update: if isAuth() &&
+        request.resource.data.data.diff(resource.data.data)
+          .affectedKeys().hasOnly([request.auth.uid]);
+    }
+
+  }
+}

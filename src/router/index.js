@@ -9,6 +9,12 @@ const routes = [
     meta: { requiresAuth: false }
   },
   {
+    path: '/punch',
+    name: 'Punch',
+    component: () => import('../views/PunchView.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/',
     component: () => import('../views/AppLayout.vue'),
     meta: { requiresAuth: true },
@@ -35,10 +41,32 @@ const routes = [
         meta: { requiresSupervisor: true }
       },
       {
+        path: 'clockin',
+        name: 'ClockIn',
+        component: () => import('../views/ClockInView.vue'),
+      },
+      {
+        path: 'attendance',
+        name: 'Attendance',
+        component: () => import('../views/AttendanceView.vue'),
+        meta: { requiresSupervisor: true }
+      },
+      {
+        path: 'payroll',
+        name: 'Payroll',
+        component: () => import('../views/PayrollView.vue'),
+        meta: { requiresSupervisor: true }
+      },
+      {
         path: 'admin',
         name: 'Admin',
         component: () => import('../views/AdminView.vue'),
         meta: { requiresAdmin: true }
+      },
+      {
+        path: 'help',
+        name: 'Help',
+        component: () => import('../views/HelpView.vue'),
       }
     ]
   }

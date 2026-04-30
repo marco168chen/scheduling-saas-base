@@ -1,6 +1,6 @@
 // Firebase 設定檔
 // 請將下方的設定替換為你的 Firebase 專案設定
-import { initializeApp } from 'firebase/app'
+import { initializeApp, getApps } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
@@ -16,4 +16,10 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 export const db = getFirestore(app)
+
+// 用於建立員工帳號，不影響目前管理員的登入狀態
+const secondaryApp = getApps().find(a => a.name === 'secondary')
+  || initializeApp(firebaseConfig, 'secondary')
+export const secondaryAuth = getAuth(secondaryApp)
+
 export default app

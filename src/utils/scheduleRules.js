@@ -49,50 +49,36 @@ export const SHIFT_TYPES = {
   }
 }
 
-// 排班驗證
-// holidayMap: { 'YYYY-MM-DD': { name, type } } ，用來判斷連假日
-export function validateSchedule(scheduleData, employees, year, month, holidayMap = {}) {
+// 排班驗證（規則由各公司系統設定控制，此處保留擴充入口）
+export function validateSchedule(scheduleData, employees, year, month, holidayMap = {}, rules = {}) {
   const warnings = []
   const errors = []
 
-  // 取得該月所有日期
-  const daysInMonth = new Date(year, month, 0).getDate()
+  // minDutyStaff：最低值班人數，0 表示不檢查
+  const minStaff = rules.minDutyStaff ?? 0
 
-  for (let day = 1; day <= daysInMonth; day++) {
-    const date = new Date(year, month - 1, day)
-    const dateStr = formatDate(date)
-    const dayOfWeek = date.getDay()
-    const isHoliday = !!holidayMap[dateStr]  // 是否為連假日
+  if (minStaff > 0) {
+    const daysInMonth = new Date(year, month, 0).getDate()
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(year, month - 1, day)
+      const dateStr = formatDate(date)
+      const dayOfWeek = date.getDay()
+      const isHoliday = !!holidayMap[dateStr]
+      if (dayOfWeek === 0 || isHoliday) continue
 
-    // 計算當天值班人數（不含休假/請假）
-    let onDutyCount = 0
-    employees.forEach(emp => {
-      const shift = scheduleData[emp.id]?.[dateStr]
-      if (shift && shift !== 'off' && shift !== 'leave' && shift !== '') {
-        onDutyCount++
-      }
-    })
+      let onDutyCount = 0
+      employees.forEach(emp => {
+        const shift = scheduleData[emp.id]?.[dateStr]
+        if (shift && shift !== 'off' && shift !== 'leave' && shift !== '') onDutyCount++
+      })
 
-    // 平日至少要有2人值班（連假日不強制）
-    if (dayOfWeek !== 0 && !isHoliday) {
-      if (onDutyCount < 2 && onDutyCount > 0) {
+      if (onDutyCount > 0 && onDutyCount < minStaff) {
         warnings.push({
           date: dateStr,
-          message: `${dateStr} 值班人數不足 (目前 ${onDutyCount} 人，至少需要 2 人)`
+          message: `${dateStr} 值班人數不足（目前 ${onDutyCount} 人，至少需要 ${minStaff} 人）`
         })
       }
     }
-
-    // 三班只能排在：週六 或 連假期間任一天
-    employees.forEach(emp => {
-      const shift = scheduleData[emp.id]?.[dateStr]
-      if (shift === 'shift3' && dayOfWeek !== 6 && !isHoliday) {
-        errors.push({
-          date: dateStr,
-          message: `${emp.name} 的三班只能排在週六或連假期間 (${dateStr} 不屬於以上日期)`
-        })
-      }
-    })
   }
 
   return { warnings, errors }

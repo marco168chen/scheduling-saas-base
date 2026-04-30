@@ -307,13 +307,60 @@ select.form-control { cursor: pointer; }
 .stat-value { font-size: 22px; font-weight: 700; line-height: 1; color: var(--text-primary); }
 .stat-label { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
 
+/* ===== Sidebar Overlay ===== */
+.sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 99;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
   .sidebar { transform: translateX(-100%); }
   .sidebar.open { transform: translateX(0); }
   .main-content { margin-left: 0; }
-  .page-content { padding: 16px; }
+  .page-content { padding: 12px; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
+
+  /* Page header */
+  .page-title { font-size: 17px; }
+
+  /* Modal → bottom sheet */
+  .modal-overlay { align-items: flex-end; padding: 0; }
+  .modal {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    max-width: 100%;
+    max-height: 92vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    animation: modalSlideUp 0.25s ease;
+  }
+  @keyframes modalSlideUp {
+    from { transform: translateY(30px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+
+  /* Tabs 橫向捲動 */
+  .tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar { display: none; }
+
+  /* Table 觸控滑動 */
+  .table-wrapper { -webkit-overflow-scrolling: touch; }
+
+  /* Form inputs — 16px 防止 iOS 自動縮放 */
+  .form-control { font-size: 16px; padding: 10px 12px; }
+  select.form-control { font-size: 16px; }
+
+  /* Toast */
+  .toast-container { bottom: 16px; right: 12px; left: 12px; }
+  .toast { max-width: 100%; }
+
+  /* Buttons touch size */
+  .btn { min-height: 38px; }
+  .btn-sm { min-height: 32px; }
 }
 
 /* ===== Transitions ===== */

@@ -75,6 +75,30 @@
               </router-link>
 
               <router-link
+                to="/attendance"
+                :class="['nav-item', { active: $route.path === '/attendance' }]"
+                @click="sidebarOpen = false"
+                :title="collapsed ? '考勤紀錄' : ''"
+              >
+                <span class="nav-icon">📊</span>
+                <transition name="label-fade">
+                  <span v-if="!collapsed" class="nav-label">考勤紀錄</span>
+                </transition>
+              </router-link>
+
+              <router-link
+                to="/payroll"
+                :class="['nav-item', { active: $route.path === '/payroll' }]"
+                @click="sidebarOpen = false"
+                :title="collapsed ? '薪資計算' : ''"
+              >
+                <span class="nav-icon">💰</span>
+                <transition name="label-fade">
+                  <span v-if="!collapsed" class="nav-label">薪資計算</span>
+                </transition>
+              </router-link>
+
+              <router-link
                 v-if="authStore.isAdmin"
                 to="/admin"
                 :class="['nav-item', { active: $route.path === '/admin' }]"
@@ -108,20 +132,17 @@
     <div class="main-content">
       <!-- Topbar -->
       <header class="topbar">
-        <!-- Collapse toggle (desktop) / hamburger (mobile) -->
-        <button
-          class="sidebar-toggle-btn"
-          @click="toggleSidebar"
-          :title="collapsed ? '展開側邊欄' : '收合側邊欄'"
-        >
-          {{ collapsed ? '▶' : '◀' }}
+        <button class="sidebar-toggle-btn" @click="toggleSidebar" :title="isMobile ? '選單' : (collapsed ? '展開' : '收合')">
+          {{ toggleIcon }}
         </button>
 
         <div class="topbar-breadcrumb">
-          <span class="topbar-page">{{ currentPageTitle }}</span>
+          <span v-if="isMobile" class="topbar-company">{{ settingsStore.companyName }}</span>
+          <span v-else class="topbar-page">{{ currentPageTitle }}</span>
         </div>
         <div class="topbar-right">
           <span class="topbar-date">{{ currentDateStr }}</span>
+          <span v-if="isMobile" class="topbar-page-mobile">{{ currentPageTitle }}</span>
         </div>
       </header>
 
@@ -138,7 +159,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore, useSettingsStore } from '../stores/index.js'
 import { WEEKDAY_NAMES } from '../utils/holidays.js'
@@ -153,15 +174,23 @@ const collapsed = ref(false)     // desktop collapse
 const navOpen = ref(true)        // 主選單 section open
 const adminOpen = ref(true)      // 管理 section open
 
+const windowWidth = ref(window.innerWidth)
+const isMobile = computed(() => windowWidth.value <= 768)
+const toggleIcon = computed(() => {
+  if (isMobile.value) return sidebarOpen.value ? '✕' : '☰'
+  return collapsed.value ? '▶' : '◀'
+})
+
 function toggleSidebar() {
-  if (window.innerWidth <= 768) {
+  if (isMobile.value) {
     sidebarOpen.value = !sidebarOpen.value
   } else {
     collapsed.value = !collapsed.value
-    // 收合時記住狀態
     localStorage.setItem('sidebarCollapsed', collapsed.value ? '1' : '0')
   }
 }
+
+const onResize = () => { windowWidth.value = window.innerWidth }
 
 // 恢復上次的收合狀態
 collapsed.value = localStorage.getItem('sidebarCollapsed') === '1'
@@ -170,6 +199,8 @@ const navItems = [
   { to: '/', icon: '🏠', label: '儀表板' },
   { to: '/schedule', icon: '📋', label: '排班管理' },
   { to: '/calendar', icon: '📅', label: '萬年曆' },
+  { to: '/clockin', icon: '🕐', label: '打卡' },
+  { to: '/help', icon: '📖', label: '使用說明' },
 ]
 
 const pageTitles = {
@@ -177,7 +208,11 @@ const pageTitles = {
   '/schedule': '排班管理',
   '/calendar': '萬年曆',
   '/employees': '員工管理',
+  '/clockin': '打卡',
+  '/attendance': '考勤紀錄',
+  '/payroll': '薪資計算',
   '/admin': '系統設定',
+  '/help': '使用說明',
 }
 
 const currentPageTitle = computed(() => pageTitles[route.path] || '排班系統')
@@ -206,7 +241,11 @@ async function handleLogout() {
   router.push('/login')
 }
 
-onMounted(() => settingsStore.fetchSettings())
+onMounted(() => {
+  settingsStore.fetchSettings()
+  window.addEventListener('resize', onResize)
+})
+onUnmounted(() => window.removeEventListener('resize', onResize))
 </script>
 
 <style scoped>
@@ -308,6 +347,7 @@ onMounted(() => settingsStore.fetchSettings())
 }
 .topbar-breadcrumb { flex: 1; }
 .topbar-page { font-weight: 600; font-size: 15px; color: var(--text-primary); }
+.topbar-company { font-weight: 700; font-size: 15px; color: var(--text-primary); }
 .topbar-date {
   font-size: 12px;
   color: var(--text-muted);
@@ -332,8 +372,20 @@ onMounted(() => settingsStore.fetchSettings())
 .sidebar-user.collapsed { gap: 0; }
 
 @media (max-width: 768px) {
-  .sidebar-toggle-btn { font-size: 16px; }
+  .sidebar-toggle-btn { font-size: 20px; padding: 4px 10px; min-width: 40px; }
   .topbar-date { display: none; }
+  .topbar-page-mobile {
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--bg);
+    padding: 3px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
   .app-layout.sidebar-collapsed .main-content { margin-left: 0; }
+}
+@media (min-width: 769px) {
+  .topbar-company { display: none; }
+  .topbar-page-mobile { display: none; }
 }
 </style>

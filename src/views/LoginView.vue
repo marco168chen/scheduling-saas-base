@@ -70,26 +70,6 @@
           </button>
         </form>
 
-        <!-- 本機試用 -->
-        <div class="demo-section">
-          <div class="demo-divider"><span>本機試用模式（不需 Firebase）</span></div>
-          <p class="demo-hint">試用資料存在瀏覽器，適合本機功能測試</p>
-          <div class="demo-buttons">
-            <button id="demo-admin-btn" class="btn-demo" @click="handleDemoLogin('admin')">
-              <span class="demo-role-icon">👑</span>
-              <span>管理員</span>
-            </button>
-            <button id="demo-supervisor-btn" class="btn-demo" @click="handleDemoLogin('supervisor')">
-              <span class="demo-role-icon">📌</span>
-              <span>主管</span>
-            </button>
-            <button id="demo-employee-btn" class="btn-demo" @click="handleDemoLogin('employee')">
-              <span class="demo-role-icon">👤</span>
-              <span>員工</span>
-            </button>
-          </div>
-        </div>
-
         <p class="login-footer">{{ settingsStore.companyName }}・如有問題請聯繫管理員</p>
       </div>
     </div>
@@ -111,11 +91,6 @@ const form = ref({ email: '', password: '' })
 const loading = ref(false)
 const error = ref('')
 const showPassword = ref(false)
-
-function handleDemoLogin(role) {
-  authStore.demoLogin(role)
-  router.push('/')
-}
 
 // 若帳號不含 @ 則自動補 @company.com（讓使用者只需輸入帳號名稱）
 function resolveEmail(account) {
@@ -227,31 +202,6 @@ form {
 
 .login-footer { text-align: center; margin-top: 20px; font-size: 12px; color: #8A97A8; }
 
-/* Demo section */
-.demo-section { margin-top: 16px; }
-.demo-divider {
-  display: flex; align-items: center; gap: 10px;
-  margin: 16px 0 10px; color: #8A97A8; font-size: 11px;
-}
-.demo-divider::before, .demo-divider::after { content: ''; flex: 1; height: 1px; background: #E2E8F0; }
-.demo-hint { font-size: 11px; color: #8A97A8; text-align: center; margin-bottom: 10px; }
-
-.demo-buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-.btn-demo {
-  display: flex; flex-direction: column; align-items: center; gap: 5px;
-  padding: 12px 8px;
-  background: white; border: 1px solid #E2E8F0; border-radius: 8px;
-  cursor: pointer; transition: all 0.15s; font-family: inherit;
-  font-size: 12px; font-weight: 500; color: #4A5568;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-}
-.btn-demo:hover {
-  border-color: #00A7AF; color: #00A7AF;
-  background: #e6f7f8;
-  box-shadow: 0 2px 8px rgba(0,167,175,0.15);
-  transform: translateY(-1px);
-}
-.demo-role-icon { font-size: 20px; }
 
 @media (max-width: 768px) {
   .login-brand { display: none; }

@@ -2,6 +2,14 @@ import ExcelJS from 'exceljs'
 import { SHIFT_TYPES } from './scheduleRules.js'
 import { WEEKDAY_NAMES, toROCYear } from './holidays.js'
 
+// Merge custom shifts with static SHIFT_TYPES fallback
+function buildShiftMap(shifts) {
+  if (!shifts || shifts.length === 0) return SHIFT_TYPES
+  const map = {}
+  shifts.forEach(s => { map[s.id] = s })
+  return map
+}
+
 // 颜色常數（ExcelJS 用 argb 格式）
 const C = {
   blue:     'FFD6E4F0',
@@ -41,8 +49,10 @@ export async function exportScheduleToExcel(
   departmentName = '業務部',
   cleaningAreas = [],
   cleaningData = {},
-  announcement = ''
+  announcement = '',
+  shifts = []
 ) {
+  const SHIFT_MAP = buildShiftMap(shifts)
   const daysInMonth = new Date(year, month, 0).getDate()
   const days = []
   for (let d = 1; d <= daysInMonth; d++) {
@@ -137,7 +147,7 @@ export async function exportScheduleToExcel(
     days.forEach((date, i) => {
       const dateStr = formatDate(date)
       const shiftId = scheduleData[emp.id]?.[dateStr] || ''
-      const shift   = SHIFT_TYPES[shiftId]
+      const shift   = SHIFT_MAP[shiftId]
       const cell    = ws.getCell(r, 2 + i)
       cell.value    = shift ? shift.shortName : ''
       cell.font     = { size: 10 }
@@ -223,10 +233,6 @@ export async function exportScheduleToExcel(
     r++
   }
 
-  // 統計摘要 垂直合併（header + data rows）
-  if (bodyRows > 0) {
-    try { ws.mergeCells(statSectionStart, 1, statSectionStart + bodyRows, 1) } catch (_) {}
-  }
 
   // ── 公告欄 ────────────────────────────────────────────────
   if (announcement && announcement.trim()) {
@@ -273,4 +279,190 @@ function formatDate(date) {
   const m = String(date.getMonth() + 1).padStart(2, '0')
   const d = String(date.getDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
+}
+
+export async function exportPayrollToExcel(payrollItems, year, month, departmentName = '業務部') {
+  const rocYear = toROCYear(year)
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('薪資計算')
+
+  ws.columns = [
+    { width: 12 },
+    { width: 8 },
+    { width: 10 },
+    { width: 8 },
+    { width: 8 },
+    { width: 10 },
+    { width: 14 },
+    { width: 14 },
+  ]
+
+  ws.mergeCells(1, 1, 1, 8)
+  const title = ws.getCell(1, 1)
+  title.value = `${departmentName}・${rocYear} 年 ${month} 月 薪資計算`
+  title.font = { size: 13, bold: true, color: { argb: 'FFFFFFFF' } }
+  title.alignment = { horizontal: 'center', vertical: 'middle' }
+  title.fill = fill('FF4F46E5')
+  ws.getRow(1).height = 24
+
+  const headers = ['姓名', '類型', '上班天數', '假日班', '請假', '計薪時數', '底薪/時薪', '應付薪資']
+  headers.forEach((h, i) => {
+    const cell = ws.getCell(2, i + 1)
+    cell.value = h
+    cell.font = { bold: true, size: 10 }
+    cell.alignment = { horizontal: 'center', vertical: 'middle' }
+    cell.fill = fill('FFEDE9FE')
+    cell.border = thinBorder
+  })
+  ws.getRow(2).height = 16
+
+  let r = 3
+  let totalPay = 0
+  payrollItems.forEach(item => {
+    const row = [
+      item.empName,
+      item.employeeType === 'parttime' ? '兼職' : '正職',
+      item.workDays,
+      item.holidayWork,
+      item.leaveDays,
+      item.employeeType === 'parttime' ? item.paidHoursTotal : '—',
+      item.employeeType === 'fulltime' ? item.monthlySalary : item.hourlyRate,
+      item.grossPay,
+    ]
+    row.forEach((val, i) => {
+      const cell = ws.getCell(r, i + 1)
+      cell.value = val
+      cell.font = { size: 10 }
+      cell.alignment = { horizontal: i === 0 ? 'left' : 'center', vertical: 'middle' }
+      cell.border = thinBorder
+      if (i === 6) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' }
+        cell.numFmt = '#,##0'
+      }
+      if (i === 7) {
+        cell.font = { size: 10, bold: true, color: { argb: 'FF4F46E5' } }
+        cell.alignment = { horizontal: 'right', vertical: 'middle' }
+        cell.fill = fill('FFF5F3FF')
+        cell.numFmt = '#,##0'
+      }
+    })
+    totalPay += item.grossPay || 0
+    ws.getRow(r).height = 14
+    r++
+  })
+
+  ws.mergeCells(r, 1, r, 7)
+  const totalLabel = ws.getCell(r, 1)
+  totalLabel.value = '合計'
+  totalLabel.font = { bold: true, size: 10 }
+  totalLabel.alignment = { horizontal: 'right', vertical: 'middle' }
+  totalLabel.fill = fill('FFEDE9FE')
+  totalLabel.border = thinBorder
+
+  const totalCell = ws.getCell(r, 8)
+  totalCell.value = totalPay
+  totalCell.font = { bold: true, size: 11, color: { argb: 'FF4F46E5' } }
+  totalCell.alignment = { horizontal: 'right', vertical: 'middle' }
+  totalCell.fill = fill('FFF5F3FF')
+  totalCell.border = thinBorder
+  totalCell.numFmt = '#,##0'
+  ws.getRow(r).height = 18
+
+  const buffer = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `薪資計算_${departmentName}_${rocYear}年${month}月.xlsx`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+export async function exportAttendanceToExcel(employees, scheduleData, year, month, holidayMap, departmentName = '業務部') {
+  const rocYear = toROCYear(year)
+  const daysInMonth = new Date(year, month, 0).getDate()
+  const days = []
+  for (let d = 1; d <= daysInMonth; d++) days.push(new Date(year, month - 1, d))
+
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('出勤統計')
+
+  ws.columns = [
+    { width: 12 }, // 員工
+    { width: 10 }, // 上班天數
+    { width: 10 }, // 假日班
+    { width: 10 }, // 請假次數
+    { width: 10 }, // 休假天數
+    { width: 10 }, // 出勤率
+  ]
+
+  // Title
+  ws.mergeCells(1, 1, 1, 6)
+  const title = ws.getCell(1, 1)
+  title.value = `${departmentName}・${rocYear} 年 ${month} 月 出勤統計`
+  title.font = { size: 13, bold: true }
+  title.alignment = { horizontal: 'center', vertical: 'middle' }
+  title.fill = fill('FF00A7AF')
+  title.font = { size: 13, bold: true, color: { argb: 'FFFFFFFF' } }
+  ws.getRow(1).height = 24
+
+  // Header row
+  const headers = ['員工姓名', '上班天數', '假日班', '請假次數', '休假天數', '出勤率']
+  headers.forEach((h, i) => {
+    const cell = ws.getCell(2, i + 1)
+    cell.value = h
+    cell.font = { bold: true, size: 10 }
+    cell.alignment = { horizontal: 'center', vertical: 'middle' }
+    cell.fill = fill('FFE8F4FD')
+    cell.border = thinBorder
+  })
+  ws.getRow(2).height = 16
+
+  // Data rows
+  let r = 3
+  employees.forEach(emp => {
+    let work = 0, holidayWork = 0, leave = 0, off = 0
+    days.forEach(date => {
+      const dateStr = formatDate(date)
+      const shiftId = scheduleData[emp.id]?.[dateStr] || ''
+      const isHolWknd = date.getDay() === 0 || date.getDay() === 6 || !!holidayMap[dateStr]
+      if (shiftId && shiftId !== 'off' && shiftId !== 'leave') {
+        work++
+        if (isHolWknd) holidayWork++
+      } else if (shiftId === 'leave') {
+        leave++
+      } else if (shiftId === 'off') {
+        off++
+      }
+    })
+    const workdays = days.filter(d => d.getDay() !== 0 && d.getDay() !== 6 && !holidayMap[formatDate(d)]).length
+    const rate = workdays > 0 ? Math.round(((work - holidayWork) / workdays) * 100) : 0
+
+    const rowData = [emp.name, work, holidayWork, leave, off, `${rate}%`]
+    rowData.forEach((val, i) => {
+      const cell = ws.getCell(r, i + 1)
+      cell.value = val
+      cell.font = { size: 10 }
+      cell.alignment = { horizontal: i === 0 ? 'left' : 'center', vertical: 'middle' }
+      cell.border = thinBorder
+      if (i === 1) cell.fill = fill('FFEBF8F8')
+      if (i === 2) cell.fill = fill('FFFFF3CD')
+      if (i === 3) cell.fill = fill('FFFCE4EC')
+    })
+    ws.getRow(r).height = 14
+    r++
+  })
+
+  const buffer = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `出勤統計_${departmentName}_${rocYear}年${month}月.xlsx`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
 }

@@ -35,6 +35,23 @@
           <span v-else>💾 儲存</span>
         </button>
 
+        <!-- Copy last month (supervisor) -->
+        <button
+          v-if="authStore.isSupervisor"
+          class="btn btn-secondary btn-sm"
+          @click="handleCopyLastMonth"
+          :disabled="copyingLastMonth"
+          title="將上個月排班複製到本月（已有資料不覆蓋）"
+        >
+          <span v-if="copyingLastMonth" class="spinner" style="width:12px;height:12px;"></span>
+          <span v-else>📋 複製上月</span>
+        </button>
+
+        <!-- Attendance report -->
+        <button class="btn btn-secondary btn-sm" @click="showAttendanceModal = true">
+          📊 出勤報表
+        </button>
+
         <!-- Clear all -->
         <button
           v-if="authStore.isSupervisor"
@@ -56,7 +73,6 @@
         @click="switchDept(dept.id)"
       >
         {{ dept.label }}
-        <span v-if="dept.id !== 'sales'" class="chip" style="margin-left: 6px; font-size: 10px;">即將推出</span>
       </button>
     </div>
 
@@ -87,8 +103,9 @@
           <span class="paint-label">選班別：</span>
           <button
             v-for="opt in SCHED_PAINT_OPTIONS"
-            :key="opt.id"
-            :class="['sched-paint-chip', 'sched-chip-' + (opt.id || 'clear'), { selected: schedPaintShift === opt.id }]"
+            :key="String(opt.id)"
+            :class="['sched-paint-chip', { selected: schedPaintShift === opt.id }]"
+            :style="`background:${opt.bgColor};color:${opt.color};`"
             @click="schedPaintShift = opt.id"
           >{{ opt.label }}</button>
           <span class="paint-hint">點擊或拖曳格子快速填入班別</span>
@@ -108,6 +125,7 @@
         @touchstart.passive="handleSchedGridTouch"
         @touchmove.passive="handleSchedGridTouch"
         @touchend="stopSchedPaint"
+        @click="colFillDate = null"
       >
         <table class="schedule-table">
           <thead>
@@ -133,12 +151,32 @@
                   { 'is-holiday': day.isHoliday },
                   { 'is-today': day.isToday }
                 ]"
+                style="position:relative;"
               >
                 <div class="day-num">{{ day.date }}</div>
                 <div class="day-week" :class="{ 'day-sun': day.dayOfWeek === 0, 'day-sat': day.dayOfWeek === 6 }">
                   {{ weekNames[day.dayOfWeek] }}
                 </div>
                 <div v-if="day.holidayName" class="day-holiday-hint" :title="day.holidayName">🎌</div>
+                <!-- 整欄填入按鈕 -->
+                <div
+                  v-if="authStore.isSupervisor && !schedPaintMode"
+                  class="col-fill-trigger"
+                  :class="{ active: colFillDate === day.dateStr }"
+                  @click.stop="toggleColFill(day.dateStr)"
+                  title="整欄填入"
+                >▾</div>
+                <!-- 整欄填入 popover -->
+                <div v-if="colFillDate === day.dateStr" class="col-fill-popover" @click.stop>
+                  <div class="col-fill-title">整欄填入</div>
+                  <button
+                    v-for="opt in SCHED_PAINT_OPTIONS"
+                    :key="String(opt.id)"
+                    class="col-fill-opt"
+                    :style="`background:${opt.bgColor};color:${opt.color};`"
+                    @click="fillColumn(day.dateStr, opt.id)"
+                  >{{ opt.label }}</button>
+                </div>
               </th>
               <th class="col-stat">上班</th>
               <th class="col-stat">休</th>
@@ -177,12 +215,11 @@
                   <select
                     :value="getShift(emp.id, day.dateStr)"
                     @change="onShiftChange(emp.id, day.dateStr, $event.target.value)"
-                    :class="['shift-select', 'shift-' + (getShift(emp.id, day.dateStr) || 'empty')]"
+                    class="shift-select"
+                    :style="shiftSelectStyle(getShift(emp.id, day.dateStr))"
                   >
                     <option value="">－</option>
-                    <option value="shift1">1班</option>
-                    <option value="shift2">2班</option>
-                    <option v-if="day.dayOfWeek === 6 || day.isHoliday" value="shift3">3班</option>
+                    <option v-for="s in shiftStore.activeShifts" :key="s.id" :value="s.id">{{ s.shortName }}</option>
                     <option value="off">休</option>
                     <option value="leave">假</option>
                   </select>
@@ -192,7 +229,8 @@
                 <div v-else class="cell-view">
                   <span
                     v-if="getShift(emp.id, day.dateStr)"
-                    :class="'badge badge-' + getShift(emp.id, day.dateStr)"
+                    class="badge"
+                    :style="shiftBadgeStyle(getShift(emp.id, day.dateStr))"
                   >
                     {{ getShiftShort(emp.id, day.dateStr) }}
                   </span>
@@ -316,24 +354,16 @@
     <div class="legend card no-print" style="margin-top: 16px;">
       <div class="legend-title">圖例說明</div>
       <div class="legend-items">
-        <div class="legend-item">
-          <span class="badge badge-shift1">1</span>
-          <span>1班 08:30–20:00</span>
+        <div v-for="s in shiftStore.activeShifts" :key="s.id" class="legend-item">
+          <span class="badge" :style="shiftBadgeStyle(s.id)">{{ s.shortName }}</span>
+          <span>{{ s.name }}{{ s.timeRange ? ' ' + s.timeRange : '' }}</span>
         </div>
         <div class="legend-item">
-          <span class="badge badge-shift2">2</span>
-          <span>2班 08:30–20:00</span>
-        </div>
-        <div class="legend-item">
-          <span class="badge badge-shift3">3</span>
-          <span>3班 週六或連假 14:00–18:00</span>
-        </div>
-        <div class="legend-item">
-          <span class="badge badge-off">休</span>
+          <span class="badge" :style="shiftBadgeStyle('off')">休</span>
           <span>休息日</span>
         </div>
         <div class="legend-item">
-          <span class="badge badge-leave">假</span>
+          <span class="badge" :style="shiftBadgeStyle('leave')">假</span>
           <span>請假</span>
         </div>
         <div class="legend-item">
@@ -343,6 +373,53 @@
         <div class="legend-item">
           <span class="legend-box weekend-box">六/日</span>
           <span>一例一休</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 出勤統計報表 Modal -->
+    <div v-if="showAttendanceModal" class="modal-overlay" @click.self="showAttendanceModal = false">
+      <div class="modal" style="max-width:680px;width:95%;">
+        <div class="modal-header">
+          <div class="modal-title">📊 出勤統計報表・{{ currentYear }}/{{ String(currentMonth).padStart(2,'0') }}・{{ currentDeptName }}</div>
+          <button class="modal-close" @click="showAttendanceModal = false">✕</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table class="table" style="font-size:13px;min-width:500px;">
+            <thead>
+              <tr>
+                <th>員工</th>
+                <th style="text-align:center;">上班天數</th>
+                <th style="text-align:center;">假日班</th>
+                <th style="text-align:center;">請假次數</th>
+                <th style="text-align:center;">休假天數</th>
+                <th style="text-align:center;">出勤率</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in attendanceStats" :key="row.id">
+                <td>{{ row.name }}</td>
+                <td style="text-align:center;"><span class="stat-num stat-work">{{ row.work }}</span></td>
+                <td style="text-align:center;"><span class="stat-num stat-holiday">{{ row.holidayWork }}</span></td>
+                <td style="text-align:center;"><span class="stat-num stat-leave">{{ row.leave }}</span></td>
+                <td style="text-align:center;"><span class="stat-num stat-off">{{ row.off }}</span></td>
+                <td style="text-align:center;">
+                  <span :style="row.rate >= 90 ? 'color:#059669;font-weight:600;' : row.rate >= 70 ? 'color:#D97706;font-weight:600;' : 'color:#DC2626;font-weight:600;'">
+                    {{ row.rate }}%
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="attendanceStats.length === 0">
+                <td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">尚無排班資料</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" @click="showAttendanceModal = false">關閉</button>
+          <button class="btn btn-success" @click="handleExportAttendance">📥 匯出 Excel</button>
         </div>
       </div>
     </div>
@@ -358,10 +435,10 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useAuthStore, useScheduleStore, useEmployeeStore, useHolidayStore, useCleaningAreaStore, useDepartmentStore, useSettingsStore } from '../stores/index.js'
-import { SHIFT_TYPES, validateSchedule } from '../utils/scheduleRules.js'
+import { useAuthStore, useScheduleStore, useEmployeeStore, useHolidayStore, useCleaningAreaStore, useDepartmentStore, useSettingsStore, useShiftStore } from '../stores/index.js'
+import { validateSchedule } from '../utils/scheduleRules.js'
 import { formatDate, toROCYear, WEEKDAY_NAMES, ROC_HOLIDAYS_2026, buildHolidayMap } from '../utils/holidays.js'
-import { exportScheduleToExcel } from '../utils/excelExport.js'
+import { exportScheduleToExcel, exportAttendanceToExcel } from '../utils/excelExport.js'
 
 const authStore = useAuthStore()
 const scheduleStore = useScheduleStore()
@@ -370,6 +447,7 @@ const holidayStore = useHolidayStore()
 const cleaningAreaStore = useCleaningAreaStore()
 const deptStore = useDepartmentStore()
 const settingsStore = useSettingsStore()
+const shiftStore = useShiftStore()
 
 const now = new Date()
 const currentYear = ref(now.getFullYear())
@@ -426,14 +504,12 @@ const schedPaintMode  = ref(false)
 const schedPaintShift = ref('shift1')
 const schedIsPainting = ref(false)
 
-const SCHED_PAINT_OPTIONS = [
-  { id: 'shift1', label: '1班' },
-  { id: 'shift2', label: '2班' },
-  { id: 'shift3', label: '3班' },
-  { id: 'off',    label: '休' },
-  { id: 'leave',  label: '假' },
-  { id: '',       label: '🗑 清除' },
-]
+const SCHED_PAINT_OPTIONS = computed(() => [
+  ...shiftStore.activeShifts.map(s => ({ id: s.id, label: s.shortName, color: s.color, bgColor: s.bgColor })),
+  { id: 'off',   label: '休', color: '#616161', bgColor: '#F5F5F5' },
+  { id: 'leave', label: '假', color: '#AD1457', bgColor: '#FCE4EC' },
+  { id: '',      label: '🗑 清除', color: '#C62828', bgColor: '#FFEBEE' },
+])
 
 function toggleSchedPaintMode() {
   schedPaintMode.value = !schedPaintMode.value
@@ -502,13 +578,15 @@ const monthDays = computed(() => {
 })
 
 // Validation
+const scheduleRules = computed(() => ({ minDutyStaff: settingsStore.minDutyStaff ?? 0 }))
+
 const validationErrors = computed(() => {
-  const { errors } = validateSchedule(scheduleStore.scheduleData, employees.value, currentYear.value, currentMonth.value, holidayStore.holidays)
+  const { errors } = validateSchedule(scheduleStore.scheduleData, employees.value, currentYear.value, currentMonth.value, holidayStore.holidays, scheduleRules.value)
   return errors
 })
 
 const validationWarnings = computed(() => {
-  const { warnings } = validateSchedule(scheduleStore.scheduleData, employees.value, currentYear.value, currentMonth.value, holidayStore.holidays)
+  const { warnings } = validateSchedule(scheduleStore.scheduleData, employees.value, currentYear.value, currentMonth.value, holidayStore.holidays, scheduleRules.value)
   return warnings
 })
 
@@ -517,9 +595,21 @@ function getShift(empId, dateStr) {
   return scheduleStore.getShift(empId, dateStr)
 }
 
+function shiftBadgeStyle(shiftId) {
+  const s = shiftStore.getShift(shiftId)
+  if (!s) return ''
+  return `background:${s.bgColor};color:${s.color};border-color:${s.color}33;`
+}
+
+function shiftSelectStyle(shiftId) {
+  const s = shiftStore.getShift(shiftId)
+  if (!s) return ''
+  return `background:${s.bgColor};color:${s.color};border-color:${s.color}66;`
+}
+
 function getShiftShort(empId, dateStr) {
   const shift = scheduleStore.getShift(empId, dateStr)
-  return SHIFT_TYPES[shift]?.shortName || ''
+  return shiftStore.getShift(shift)?.shortName || shift || ''
 }
 
 function getWorkCount(empId) {
@@ -570,6 +660,81 @@ function autoFillEmployee(emp) {
 function autoFillAll() {
   employees.value.forEach(emp => autoFillEmployee(emp))
   showToast('✅ 已自動填入全員班別', 'success')
+}
+
+// ── 複製上月排班 ─────────────────────────────────────────
+const copyingLastMonth = ref(false)
+
+function getPrevMonthYM() {
+  if (currentMonth.value === 1) return { y: currentYear.value - 1, m: 12 }
+  return { y: currentYear.value, m: currentMonth.value - 1 }
+}
+
+async function handleCopyLastMonth() {
+  const { y, m } = getPrevMonthYM()
+  const label = `${y}/${String(m).padStart(2,'0')}`
+  if (!window.confirm(`確定要將 ${label} 的排班複製到本月嗎？\n已有資料的格子不會被覆蓋。`)) return
+  copyingLastMonth.value = true
+  try {
+    const prevData = await scheduleStore.fetchScheduleRaw(y, m, currentDept.value)
+    let copied = 0
+    employees.value.forEach(emp => {
+      monthDays.value.forEach(day => {
+        if (getShift(emp.id, day.dateStr)) return
+        const prevDateStr = `${y}-${String(m).padStart(2,'0')}-${String(day.date).padStart(2,'0')}`
+        const prevShift = prevData[emp.id]?.[prevDateStr] || ''
+        if (prevShift) { scheduleStore.setShift(emp.id, day.dateStr, prevShift); copied++ }
+      })
+    })
+    showToast(copied > 0 ? `✅ 已複製 ${copied} 筆上月排班` : '上月無可複製的排班資料', copied > 0 ? 'success' : 'info')
+  } finally {
+    copyingLastMonth.value = false
+  }
+}
+
+// ── 整欄快速填入 ─────────────────────────────────────────
+const colFillDate = ref(null)
+
+function toggleColFill(dateStr) {
+  colFillDate.value = colFillDate.value === dateStr ? null : dateStr
+}
+
+function fillColumn(dateStr, shiftId) {
+  employees.value.forEach(emp => {
+    scheduleStore.setShift(emp.id, dateStr, shiftId)
+  })
+  colFillDate.value = null
+  const label = shiftId === '' ? '清除' : shiftId
+  showToast(`已填入 ${dateStr} 整欄（${label}）`, 'success')
+}
+
+// ── 出勤統計報表 ─────────────────────────────────────────
+const showAttendanceModal = ref(false)
+
+const attendanceStats = computed(() => {
+  const workdayCount = monthDays.value.filter(d => !d.isWeekend && !d.isHoliday).length
+  return employees.value.map(emp => {
+    const { work, off, leave, holidayWork } = getEmpStats(emp.id)
+    const actualWork = work - holidayWork
+    const rate = workdayCount > 0 ? Math.round((actualWork / workdayCount) * 100) : 0
+    return { ...emp, work, off, leave, holidayWork, rate }
+  })
+})
+
+async function handleExportAttendance() {
+  try {
+    await exportAttendanceToExcel(
+      employees.value,
+      scheduleStore.scheduleData,
+      currentYear.value,
+      currentMonth.value,
+      holidayStore.holidays,
+      currentDeptName.value || settingsStore.companyName
+    )
+    showToast('📥 出勤報表匯出成功', 'success')
+  } catch (e) {
+    showToast('❌ 匯出失敗：' + e.message, 'error')
+  }
 }
 
 function onShiftChange(empId, dateStr, value) {
@@ -664,7 +829,8 @@ async function handleExport() {
       currentDeptName.value || settingsStore.companyName,
       cleaningAreaStore.areas,
       scheduleStore.cleaningData,
-      scheduleStore.announcement
+      scheduleStore.announcement,
+      shiftStore.allShifts
     )
     showToast('📥 Excel 匯出成功', 'success')
   } catch (e) {
@@ -686,7 +852,8 @@ function showToast(message, type = 'info') {
 
 onMounted(async () => {
   document.addEventListener('mouseup', stopSchedPaint)
-  await Promise.all([deptStore.fetchDepartments(), settingsStore.fetchSettings()])
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') colFillDate.value = null })
+  await Promise.all([deptStore.fetchDepartments(), settingsStore.fetchSettings(), shiftStore.fetchShifts()])
   if (deptStore.departments.length > 0 && !currentDept.value) {
     currentDept.value = deptStore.departments[0].id
   }
@@ -831,6 +998,60 @@ onUnmounted(() => {
 .day-sun { color: var(--holiday-red) !important; }
 .day-sat { color: var(--restday-yellow) !important; }
 .day-holiday-hint { font-size: 10px; }
+
+/* ── 整欄快速填入 ─────────────────────────── */
+.col-fill-trigger {
+  font-size: 9px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 3px;
+  margin-top: 2px;
+  transition: all 0.1s;
+  user-select: none;
+}
+.col-fill-trigger:hover, .col-fill-trigger.active {
+  background: var(--primary);
+  color: white;
+}
+.col-fill-popover {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+  padding: 6px;
+  z-index: 100;
+  min-width: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.col-fill-title {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 2px 0 4px;
+  border-bottom: 1px solid var(--border-light);
+  margin-bottom: 2px;
+}
+.col-fill-opt {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: center;
+  transition: opacity 0.1s;
+  white-space: nowrap;
+}
+.col-fill-opt:hover { opacity: 0.8; }
 
 .employee-row { height: 44px; }
 
