@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>排班系統 — 小型企業排班管理平台</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --red:    #D94F2B;
+  --red-2:  #F26740;
+  --cream:  #FDF8F2;
+  --warm:   #FEF0E2;
+  --ink:    #1C1510;
+  --ink-2:  #4A3F38;
+  --ink-3:  #9C8C82;
+  --ink-4:  #D6CEC8;
+  --white:  #FFFFFF;
+  --border: rgba(28,21,16,0.08);
+  --font:   -apple-system, 'Helvetica Neue', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+}
+
+html { font-size: 16px; scroll-behavior: smooth; }
+body { font-family: var(--font); color: var(--ink); background: var(--cream); -webkit-font-smoothing: antialiased; }
+
+/* ─── Nav ─── */
+nav {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 52px; height: 64px;
+  background: rgba(253,248,242,0.9);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-mark {
+  width: 34px; height: 34px; background: var(--red);
+  border-radius: 9px; display: flex; align-items: center; justify-content: center;
+}
+.logo-mark svg { width: 18px; height: 18px; }
+.logo-name { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+.nav-btn {
+  background: var(--red); color: white; border: none;
+  padding: 9px 22px; border-radius: 9px;
+  font-size: 14px; font-weight: 600; font-family: var(--font); cursor: pointer;
+  transition: background 0.15s;
+}
+.nav-btn:hover { background: var(--red-2); }
+
+/* ─── Hero ─── */
+.hero {
+  background: var(--ink);
+  padding: 100px 52px 80px;
+  position: relative; overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute; top: -120px; right: -80px;
+  width: 520px; height: 520px;
+  background: radial-gradient(circle, rgba(217,79,43,0.35) 0%, transparent 70%);
+  pointer-events: none;
+}
+.hero::after {
+  content: '';
+  position: absolute; bottom: -80px; left: 200px;
+  width: 320px; height: 320px;
+  background: radial-gradient(circle, rgba(217,79,43,0.15) 0%, transparent 70%);
+  pointer-events: none;
+}
+.hero-inner {
+  max-width: 1000px; margin: 0 auto;
+  display: grid; grid-template-columns: 1fr 420px; gap: 72px; align-items: center;
+  position: relative; z-index: 1;
+}
+.hero-tag {
+  display: inline-block;
+  background: rgba(217,79,43,0.2); color: #F9A07A;
+  border: 1px solid rgba(217,79,43,0.3);
+  border-radius: 20px; padding: 5px 14px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+  text-transform: uppercase; margin-bottom: 24px;
+}
+.hero-h1 {
+  font-size: 52px; font-weight: 800; line-height: 1.08;
+  letter-spacing: -0.04em; color: white; margin-bottom: 22px;
+}
+.hero-h1 em { font-style: normal; color: var(--red-2); }
+.hero-desc { font-size: 17px; color: rgba(255,255,255,0.6); line-height: 1.7; margin-bottom: 40px; max-width: 420px; }
+.hero-actions { display: flex; gap: 14px; align-items: center; }
+.btn-red {
+  background: var(--red); color: white; border: none;
+  padding: 14px 28px; border-radius: 10px;
+  font-size: 15px; font-weight: 700; font-family: var(--font); cursor: pointer;
+  transition: background 0.15s; letter-spacing: 0.01em;
+}
+.btn-red:hover { background: var(--red-2); }
+.btn-line {
+  background: none; color: rgba(255,255,255,0.65);
+  border: 1px solid rgba(255,255,255,0.2);
+  padding: 14px 22px; border-radius: 10px;
+  font-size: 14px; font-family: var(--font); cursor: pointer;
+  transition: border-color 0.15s;
+}
+.btn-line:hover { border-color: rgba(255,255,255,0.45); color: white; }
+.hero-footnote { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 18px; }
+
+/* Hero mockup */
+.phone-wrap { position: relative; }
+.phone {
+  background: #0F0D0B;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 28px; overflow: hidden;
+  box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+  padding: 0;
+}
+.phone-notch {
+  height: 10px; background: #0F0D0B;
+  display: flex; justify-content: center; padding-top: 8px;
+}
+.phone-notch span {
+  width: 80px; height: 5px; background: #1C1510; border-radius: 3px;
+}
+.phone-screen { background: var(--cream); padding: 20px 18px 24px; }
+.ps-title { font-size: 11px; color: var(--ink-3); margin-bottom: 16px; font-weight: 500; }
+.punch-box {
+  background: var(--red); border-radius: 14px;
+  padding: 20px; color: white; margin-bottom: 14px;
+}
+.pb-label { font-size: 10px; opacity: 0.65; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 5px; }
+.pb-emp { font-size: 28px; font-weight: 800; letter-spacing: 0.06em; margin-bottom: 18px; font-variant-numeric: tabular-nums; }
+.pb-dots { display: flex; gap: 8px; margin-bottom: 18px; }
+.pb-dot { width: 12px; height: 12px; border-radius: 50%; background: white; }
+.pb-dot.empty { opacity: 0.25; }
+.pb-btn {
+  background: white; color: var(--red); border: none; width: 100%;
+  padding: 12px; border-radius: 9px; font-size: 14px; font-weight: 700;
+  font-family: var(--font); cursor: pointer;
+}
+.ps-row {
+  background: white; border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+}
+.ps-row-label { font-size: 10px; color: var(--ink-3); margin-bottom: 5px; font-weight: 500; }
+.ps-times { display: flex; gap: 8px; align-items: center; }
+.t-in { font-size: 15px; font-weight: 700; color: #16a34a; }
+.t-arr { color: var(--ink-4); }
+.t-out { font-size: 15px; font-weight: 700; color: var(--red); }
+.ps-warn {
+  background: #FFFBEB; border: 1px solid #FCD34D;
+  border-radius: 10px; padding: 11px 13px;
+  display: flex; gap: 9px; align-items: flex-start;
+}
+.pw-icon {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #F59E0B; color: white; font-size: 10px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
+}
+.pw-text { font-size: 12px; color: #92400E; line-height: 1.45; }
+
+/* ─── Statement sections (簡報風) ─── */
+.statement {
+  padding: 96px 52px;
+  border-bottom: 1px solid var(--border);
+}
+.statement-inner { max-width: 1000px; margin: 0 auto; }
+.st-no {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--red); margin-bottom: 20px;
+  display: flex; align-items: center; gap: 10px;
+}
+.st-no::after { content: ''; flex: 1; max-width: 40px; height: 1px; background: var(--red); opacity: 0.4; }
+.st-h2 {
+  font-size: 40px; font-weight: 800; letter-spacing: -0.03em;
+  line-height: 1.1; color: var(--ink); margin-bottom: 20px;
+}
+.st-desc { font-size: 17px; color: var(--ink-2); line-height: 1.7; max-width: 560px; margin-bottom: 40px; }
+.st-visual { margin-top: 40px; }
+
+/* Big quote style */
+.big-point {
+  font-size: 22px; font-weight: 700; color: var(--ink);
+  line-height: 1.4; letter-spacing: -0.01em;
+  border-left: 3px solid var(--red); padding-left: 20px;
+  margin-bottom: 16px;
+}
+
+/* ─── Stats bar ─── */
+.stats-bar { background: var(--warm); border-bottom: 1px solid var(--border); }
+.stats-inner {
+  max-width: 1000px; margin: 0 auto; padding: 56px 52px;
+  display: grid; grid-template-columns: repeat(4,1fr); gap: 0;
+}
+.stat { padding: 0 32px; border-right: 1px solid var(--border); }
+.stat:first-child { padding-left: 0; }
+.stat:last-child { border-right: none; }
+.stat-big {
+  font-size: 48px; font-weight: 800; color: var(--red);
+  letter-spacing: -0.04em; line-height: 1; margin-bottom: 8px;
+}
+.stat-big span { font-size: 22px; }
+.stat-text { font-size: 14px; color: var(--ink-2); line-height: 1.5; }
+
+/* ─── Feature grid ─── */
+.feat-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 2px; background: var(--border);
+  border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+  margin-top: 40px;
+}
+.feat-cell {
+  background: var(--cream); padding: 32px 30px;
+}
+.feat-num { font-size: 11px; font-weight: 700; color: var(--red); letter-spacing: 0.1em; margin-bottom: 12px; }
+.feat-title { font-size: 18px; font-weight: 700; color: var(--ink); margin-bottom: 10px; letter-spacing: -0.01em; }
+.feat-body { font-size: 14px; color: var(--ink-2); line-height: 1.7; }
+.feat-cell.accent { background: var(--ink); }
+.feat-cell.accent .feat-num { color: var(--red-2); }
+.feat-cell.accent .feat-title { color: white; }
+.feat-cell.accent .feat-body { color: rgba(255,255,255,0.6); }
+.feat-cell.warm { background: var(--warm); }
+
+/* ─── Attendance demo ─── */
+.att-wrap {
+  background: white; border: 1px solid var(--border);
+  border-radius: 12px; overflow: auto; margin-top: 40px;
+}
+.att-head {
+  padding: 14px 20px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px; font-weight: 600; color: var(--ink-2);
+  display: flex; gap: 8px; align-items: center;
+}
+.att-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+table.att { width: 100%; border-collapse: collapse; }
+table.att th {
+  text-align: center; padding: 9px 14px;
+  font-size: 11px; font-weight: 600; color: var(--ink-3);
+  background: var(--cream); border-bottom: 1px solid var(--border);
+}
+table.att th.left { text-align: left; }
+table.att td {
+  text-align: center; padding: 9px 14px;
+  border-bottom: 1px solid var(--border); font-size: 12px;
+}
+table.att td.name { text-align: left; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.ci { color: #16a34a; font-weight: 600; display: block; }
+.co { color: #6366f1; font-weight: 500; display: block; }
+.off { color: var(--ink-4); }
+.anom { display: inline-block; background: #FFFBEB; color: #92400E; border-radius: 5px; padding: 2px 7px; font-size: 11px; font-weight: 600; }
+
+/* ─── Steps ─── */
+.steps-bg { background: var(--ink); }
+.steps-inner { max-width: 1000px; margin: 0 auto; padding: 88px 52px; }
+.steps-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--red-2); margin-bottom: 24px; }
+.steps-h2 { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; color: white; margin-bottom: 56px; }
+.steps-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 0; }
+.step-card { padding: 0 40px 0 0; border-right: 1px solid rgba(255,255,255,0.08); }
+.step-card:last-child { border-right: none; padding-right: 0; padding-left: 40px; }
+.step-card:nth-child(2) { padding-left: 40px; }
+.step-n {
+  font-size: 56px; font-weight: 900; color: var(--red);
+  letter-spacing: -0.05em; line-height: 1; margin-bottom: 16px;
+  opacity: 0.9;
+}
+.step-title { font-size: 18px; font-weight: 700; color: white; margin-bottom: 10px; letter-spacing: -0.01em; }
+.step-desc { font-size: 14px; color: rgba(255,255,255,0.5); line-height: 1.7; }
+
+/* ─── Compare ─── */
+.compare-wrap { max-width: 1000px; margin: 0 auto; }
+.compare-table { width: 100%; border-collapse: collapse; margin-top: 40px; }
+.compare-table th {
+  padding: 14px 20px; font-size: 13px; font-weight: 700;
+  border-bottom: 2px solid var(--border); text-align: left;
+}
+.compare-table th.now { color: var(--red); border-bottom-color: var(--red); }
+.compare-table td { padding: 14px 20px; font-size: 14px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.5; }
+.compare-table tr:last-child td { border-bottom: none; }
+.x { color: var(--ink-4); display: flex; gap: 10px; }
+.x::before { content: '✕'; flex-shrink: 0; color: var(--ink-4); }
+.check { color: var(--ink-2); display: flex; gap: 10px; font-weight: 500; }
+.check::before { content: '✓'; flex-shrink: 0; color: var(--red); font-weight: 800; }
+
+/* ─── Who ─── */
+.who-bg { background: var(--warm); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.who-inner { max-width: 1000px; margin: 0 auto; padding: 80px 52px; }
+.who-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-top: 48px; }
+.who-card {
+  background: white; border: 1px solid var(--border);
+  border-radius: 14px; padding: 28px 22px;
+  transition: box-shadow 0.15s;
+}
+.who-card:hover { box-shadow: 0 4px 20px rgba(217,79,43,0.1); }
+.who-icon { font-size: 32px; margin-bottom: 14px; display: block; }
+.who-name { font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.who-desc { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+
+/* ─── CTA ─── */
+.cta-bg { background: var(--red); }
+.cta-inner {
+  max-width: 1000px; margin: 0 auto;
+  padding: 88px 52px;
+  display: grid; grid-template-columns: 1fr auto; gap: 48px; align-items: center;
+}
+.cta-h2 { font-size: 38px; font-weight: 800; letter-spacing: -0.03em; color: white; margin-bottom: 12px; }
+.cta-desc { font-size: 16px; color: rgba(255,255,255,0.75); line-height: 1.65; }
+.cta-right { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.btn-white {
+  background: white; color: var(--red); border: none;
+  padding: 16px 36px; border-radius: 11px;
+  font-size: 16px; font-weight: 800; font-family: var(--font);
+  cursor: pointer; white-space: nowrap;
+  transition: opacity 0.15s;
+}
+.btn-white:hover { opacity: 0.9; }
+.cta-fine { font-size: 12px; color: rgba(255,255,255,0.5); text-align: right; }
+
+/* ─── Footer ─── */
+footer {
+  padding: 28px 52px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-top: 1px solid var(--border);
+  max-width: 100%;
+}
+.ft-logo { display: flex; align-items: center; gap: 10px; }
+.ft-mark {
+  width: 28px; height: 28px; background: var(--red);
+  border-radius: 7px; display: flex; align-items: center; justify-content: center;
+}
+.ft-name { font-size: 14px; font-weight: 700; color: var(--ink); }
+.ft-copy { font-size: 12px; color: var(--ink-3); }
+
+/* ─── Responsive ─── */
+@media (max-width: 880px) {
+  nav { padding: 0 24px; }
+  .hero { padding: 64px 24px 56px; }
+  .hero-inner { grid-template-columns: 1fr; gap: 48px; }
+  .hero-h1 { font-size: 38px; }
+  .phone { max-width: 340px; margin: 0 auto; }
+  .statement { padding: 64px 24px; }
+  .st-h2 { font-size: 30px; }
+  .stats-inner { grid-template-columns: 1fr 1fr; gap: 32px; padding: 48px 24px; }
+  .stat { padding: 0; border-right: none; }
+  .feat-grid { grid-template-columns: 1fr; }
+  .steps-inner { padding: 64px 24px; }
+  .steps-h2 { font-size: 30px; }
+  .steps-grid { grid-template-columns: 1fr; gap: 40px; }
+  .step-card { padding: 0; border-right: none; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 40px; }
+  .step-card:last-child { border-bottom: none; padding-bottom: 0; }
+  .step-card:nth-child(2) { padding-left: 0; }
+  .who-inner, .compare-wrap { padding: 56px 24px; }
+  .who-grid { grid-template-columns: 1fr 1fr; }
+  .cta-inner { grid-template-columns: 1fr; padding: 64px 24px; }
+  .cta-right { align-items: flex-start; }
+  .cta-fine { text-align: left; }
+  footer { padding: 24px; flex-direction: column; gap: 12px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="logo">
+    <div class="logo-mark">
+      <svg viewBox="0 0 18 18" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
+        <rect x="2" y="2" width="6" height="6" rx="1.5" fill="white" stroke="none"/>
+        <rect x="10" y="2" width="6" height="6" rx="1.5" fill="white" stroke="none"/>
+        <rect x="2" y="10" width="6" height="6" rx="1.5" fill="white" stroke="none"/>
+        <rect x="10" y="10" width="6" height="6" rx="1.5" fill="white" stroke="none"/>
+      </svg>
+    </div>
+    <div class="logo-name">排班系統</div>
+  </div>
+  <button class="nav-btn">免費試用 14 天</button>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="hero-inner">
+    <div>
+      <div class="hero-tag">專為台灣小型企業設計</div>
+      <h1 class="hero-h1">告別 Excel，<br>排班管理<br><em>就該這麼簡單</em></h1>
+      <p class="hero-desc">從員工打卡到薪資匯出，全部在一個系統完成。不需要 IT，不需要受訓，30 分鐘就能上線。</p>
+      <div class="hero-actions">
+        <button class="btn-red">立即免費試用 →</button>
+        <button class="btn-line">看操作示範</button>
+      </div>
+      <p class="hero-footnote">免信用卡 &ensp;·&ensp; 14 天全功能試用 &ensp;·&ensp; 資料存放台灣</p>
+    </div>
+
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="phone-notch"><span></span></div>
+        <div class="phone-screen">
+          <div class="ps-title">📍 民國 114 年 4 月 30 日 ・ 早班</div>
+          <div class="punch-box">
+            <div class="pb-label">員工編號</div>
+            <div class="pb-emp">A0012</div>
+            <div class="pb-label">PIN 碼</div>
+            <div class="pb-dots">
+              <div class="pb-dot"></div>
+              <div class="pb-dot"></div>
+              <div class="pb-dot"></div>
+              <div class="pb-dot"></div>
+              <div class="pb-dot empty"></div>
+              <div class="pb-dot empty"></div>
+            </div>
+            <button class="pb-btn">✔ 上班打卡</button>
+          </div>
+          <div class="ps-row">
+            <div class="ps-row-label">今日紀錄</div>
+            <div class="ps-times">
+              <span class="t-in">08:02</span>
+              <span class="t-arr">&ensp;→&ensp;</span>
+              <span class="t-out">17:15</span>
+            </div>
+          </div>
+          <div class="ps-warn">
+            <div class="pw-icon">!</div>
+            <div class="pw-text"><strong>A0007 劉志豪</strong> 今日有排班但未打卡，請主管確認</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Stats -->
+<div class="stats-bar">
+  <div class="stats-inner">
+    <div class="stat">
+      <div class="stat-big">30<span>分</span></div>
+      <div class="stat-text">從設定到上線<br>不需要 IT 支援</div>
+    </div>
+    <div class="stat">
+      <div class="stat-big">0<span>元</span></div>
+      <div class="stat-text">App 下載費用<br>瀏覽器直接打卡</div>
+    </div>
+    <div class="stat">
+      <div class="stat-big">3<span>種</span></div>
+      <div class="stat-text">角色權限<br>管理員 / 主管 / 員工</div>
+    </div>
+    <div class="stat">
+      <div class="stat-big">∞</div>
+      <div class="stat-text">員工人數不限制<br>按月計費彈性擴充</div>
+    </div>
+  </div>
+</div>
+
+<!-- Feature 1: 打卡 -->
+<section class="statement">
+  <div class="statement-inner">
+    <div class="st-no">功能 01</div>
+    <h2 class="st-h2">員工掃一下，<br>打卡就完成</h2>
+    <p class="st-desc">把打卡 QR Code 貼在公告欄，或丟進 LINE 群組。員工用任何手機的瀏覽器輸入編號 + PIN，秒完成打卡。不用下載、不用登入，給長輩員工也會用。</p>
+    <div class="big-point">伺服器時間戳記，無法事後修改</div>
+    <div class="feat-grid">
+      <div class="feat-cell warm">
+        <div class="feat-num">01 — A</div>
+        <div class="feat-title">員工編號 + PIN 登入</div>
+        <div class="feat-body">不需要 email，不需要記密碼。6 位數字 PIN，連長輩員工都能輕鬆使用。</div>
+      </div>
+      <div class="feat-cell accent">
+        <div class="feat-num">01 — B</div>
+        <div class="feat-title">QR Code 一鍵分享</div>
+        <div class="feat-body">掃碼直接開啟打卡頁，可列印貼在實體公告欄，或傳進 LINE 群組。</div>
+      </div>
+      <div class="feat-cell">
+        <div class="feat-num">01 — C</div>
+        <div class="feat-title">手機優先設計</div>
+        <div class="feat-body">大字體、大按鈕、清楚的上下班紀錄，在 4 吋小螢幕也能舒適操作。</div>
+      </div>
+      <div class="feat-cell warm">
+        <div class="feat-num">01 — D</div>
+        <div class="feat-title">防偽時間戳記</div>
+        <div class="feat-body">打卡時間由伺服器記錄，員工無法修改、主管無法回填。稽核有憑有據。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Feature 2: 考勤 -->
+<section class="statement" style="background:var(--warm);">
+  <div class="statement-inner">
+    <div class="st-no">功能 02</div>
+    <h2 class="st-h2">考勤總覽，<br>異常一眼就看到</h2>
+    <p class="st-desc">考勤格同時顯示上班與下班時間。有排班但沒打卡？系統自動標示警告，不用一格一格手動比對，主管用手機也能即時掌握全部門狀況。</p>
+    <div class="att-wrap">
+      <div class="att-head">
+        <div class="att-dot"></div>
+        考勤總覽 ・ 民國 114 年 4 月
+      </div>
+      <table class="att">
+        <thead>
+          <tr>
+            <th class="left">員工</th>
+            <th>4/28 一</th>
+            <th>4/29 二</th>
+            <th>4/30 三</th>
+            <th>5/1 四</th>
+            <th>5/2 五</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="name">A0001 陳小明</td>
+            <td><span class="ci">08:02</span><span class="co">17:10</span></td>
+            <td><span class="ci">07:58</span><span class="co">17:05</span></td>
+            <td class="off">休</td>
+            <td><span class="ci">08:11</span><span class="co">17:22</span></td>
+            <td><span class="ci">08:00</span><span class="co">17:00</span></td>
+          </tr>
+          <tr>
+            <td class="name">A0002 林美珍</td>
+            <td><span class="ci">09:01</span><span class="co">18:02</span></td>
+            <td class="off">休</td>
+            <td><span class="ci">09:00</span><span class="co">18:00</span></td>
+            <td><span class="ci">08:55</span><span class="co">18:10</span></td>
+            <td class="off">休</td>
+          </tr>
+          <tr>
+            <td class="name">A0007 劉志豪</td>
+            <td><span class="anom">⚠ 未打卡</span></td>
+            <td><span class="ci">08:30</span><span class="co">17:30</span></td>
+            <td><span class="ci">08:28</span><span class="co">17:25</span></td>
+            <td class="off">休</td>
+            <td><span class="ci">08:45</span><span class="co">17:40</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- Feature 3: 薪資 -->
+<section class="statement">
+  <div class="statement-inner">
+    <div class="st-no">功能 03</div>
+    <h2 class="st-h2">薪資計算，<br>整數精算不失誤</h2>
+    <p class="st-desc">正職按排班日數，兼職以實際打卡分鐘數換算時薪。全程整數運算，不會有浮點數累積誤差。有排班卻沒打卡，系統會標記警告——不核發幽靈工時。</p>
+    <div class="feat-grid">
+      <div class="feat-cell accent">
+        <div class="feat-num">正職</div>
+        <div class="feat-title">月薪制</div>
+        <div class="feat-body">以排班出勤日數為基準，自動扣除缺勤，計算當月應付薪資。</div>
+      </div>
+      <div class="feat-cell warm">
+        <div class="feat-num">兼職</div>
+        <div class="feat-title">時薪制（分鐘精算）</div>
+        <div class="feat-body">實際打卡進出時間換算工時，整數分鐘計算，幾十個人累積也不會有誤差。</div>
+      </div>
+      <div class="feat-cell">
+        <div class="feat-num">異常</div>
+        <div class="feat-title">⚠ 幽靈工時警示</div>
+        <div class="feat-body">兼職員工有排班但無打卡紀錄，系統標記「異常天數」，不自動核發工資，等主管確認。</div>
+      </div>
+      <div class="feat-cell warm">
+        <div class="feat-num">匯出</div>
+        <div class="feat-title">一鍵 Excel 匯出</div>
+        <div class="feat-body">按下匯出，完整薪資表直接下載，交給會計或自行存檔。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Steps -->
+<div class="steps-bg">
+  <div class="steps-inner">
+    <div class="steps-tag">導入流程</div>
+    <h2 class="steps-h2">三步驟，當天上線</h2>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-n">01</div>
+        <div class="step-title">建立公司與員工</div>
+        <div class="step-desc">輸入公司名稱與班別設定。新增員工後，打卡帳號自動建立。員工編號自動遞增，前綴可自訂（如 A0001）。</div>
+      </div>
+      <div class="step-card">
+        <div class="step-n">02</div>
+        <div class="step-title">分享打卡連結</div>
+        <div class="step-desc">列印打卡 QR Code 貼在公告欄，或透過 LINE 傳給員工。員工用瀏覽器即可打卡，零安裝、零教學成本。</div>
+      </div>
+      <div class="step-card">
+        <div class="step-n">03</div>
+        <div class="step-title">月底自動出薪資</div>
+        <div class="step-desc">確認異常標記後，一鍵匯出 Excel 薪資表。從此告別手動整理，每個月省下好幾個小時。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Compare -->
+<section class="statement">
+  <div class="compare-wrap" style="max-width:1000px; margin:0 auto;">
+    <div class="st-no" style="max-width:1000px; margin:0 auto 0;">與現有方式比較</div>
+    <h2 class="st-h2" style="margin-bottom:12px;">升級只需一步</h2>
+    <p class="st-desc">還在用紙本、LINE 群組或 Excel？看看差距在哪。</p>
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th style="width:50%;">紙本 / LINE / Excel</th>
+          <th class="now" style="width:50%;">排班系統</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><div class="x">手動複製薪資資料，容易打錯</div></td>
+          <td><div class="check">從考勤自動計算薪資，整數精算</div></td>
+        </tr>
+        <tr>
+          <td><div class="x">無法即時發現缺打卡或缺班</div></td>
+          <td><div class="check">異常自動標記 ⚠，不用人工比對</div></td>
+        </tr>
+        <tr>
+          <td><div class="x">沒有稽核紀錄，糾紛難以釐清</div></td>
+          <td><div class="check">伺服器時間戳記，防事後竄改</div></td>
+        </tr>
+        <tr>
+          <td><div class="x">班表分享麻煩，Excel 版本混亂</div></td>
+          <td><div class="check">QR Code 掃碼即可打卡，即時同步</div></td>
+        </tr>
+        <tr>
+          <td><div class="x">只能在電腦前操作，手機很難用</div></td>
+          <td><div class="check">主管用手機也能管理全部門考勤</div></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Who -->
+<div class="who-bg">
+  <div class="who-inner">
+    <div class="st-no">適用對象</div>
+    <h2 class="st-h2">你的產業也適用</h2>
+    <p class="st-desc">有輪班、計時員工的小型企業，排班系統都能快速導入。</p>
+    <div class="who-grid">
+      <div class="who-card">
+        <span class="who-icon">⛽</span>
+        <div class="who-name">加油站</div>
+        <div class="who-desc">輪班複雜、兼職多，自動計算每班時薪，不再用 Excel 加總</div>
+      </div>
+      <div class="who-card">
+        <span class="who-icon">🧋</span>
+        <div class="who-name">飲料店</div>
+        <div class="who-desc">工讀生多、輪班快，出缺勤一目瞭然，月底薪資不用加班算</div>
+      </div>
+      <div class="who-card">
+        <span class="who-icon">🔧</span>
+        <div class="who-name">汽車服務</div>
+        <div class="who-desc">師傅排班、假日補休、彈性班別，一套系統都能設定</div>
+      </div>
+      <div class="who-card">
+        <span class="who-icon">🏪</span>
+        <div class="who-name">零售商店</div>
+        <div class="who-desc">多門市、多班別，部門報表各自獨立，主管分權管理</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CTA -->
+<div class="cta-bg">
+  <div class="cta-inner">
+    <div>
+      <h2 class="cta-h2">準備好告別 Excel 了嗎？</h2>
+      <p class="cta-desc">免費試用 14 天，不需信用卡，隨時可取消。<br>從設定到上線，最快 30 分鐘完成。</p>
+    </div>
+    <div class="cta-right">
+      <button class="btn-white">立即免費開始 →</button>
+      <p class="cta-fine">月繳方案 &ensp;·&ensp; 無違約金 &ensp;·&ensp; 資料存放台灣</p>
+    </div>
+  </div>
+</div>
+
+<!-- Footer -->
+<footer>
+  <div class="ft-logo">
+    <div class="ft-mark">
+      <svg viewBox="0 0 18 18" width="14" height="14" fill="white">
+        <rect x="2" y="2" width="6" height="6" rx="1.5"/>
+        <rect x="10" y="2" width="6" height="6" rx="1.5"/>
+        <rect x="2" y="10" width="6" height="6" rx="1.5"/>
+        <rect x="10" y="10" width="6" height="6" rx="1.5"/>
+      </svg>
+    </div>
+    <span class="ft-name">排班系統</span>
+  </div>
+  <span class="ft-copy">© 民國 114 年 &ensp;·&ensp; 台灣製造 &ensp;·&ensp; 保護員工資料隱私</span>
+</footer>
+
+</body>
+</html>
