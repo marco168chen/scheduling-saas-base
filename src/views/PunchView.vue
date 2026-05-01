@@ -13,7 +13,7 @@
       <div class="punch-spinner"></div>
     </div>
 
-    <!-- 未登入：顯示登入表單 -->
+    <!-- 未登入：登入表單 -->
     <template v-else-if="!authStore.user">
       <div class="punch-card">
         <div class="punch-login-title">請輸入打卡帳號</div>
@@ -60,45 +60,75 @@
         <!-- 即時時鐘 -->
         <div class="punch-clock">{{ currentTime }}</div>
 
-        <!-- 打卡記錄 -->
-        <div v-if="record" class="punch-records">
-          <div class="punch-rec-row">
-            <span class="punch-dot punch-dot-in"></span>
-            <span class="punch-rec-label">上班</span>
-            <span class="punch-rec-value">{{ formatTs(record.clockIn) || record.clockInManual || '—' }}</span>
-          </div>
-          <div v-if="record.clockOut || record.clockOutManual" class="punch-rec-row">
-            <span class="punch-dot punch-dot-out"></span>
-            <span class="punch-rec-label">下班</span>
-            <span class="punch-rec-value">{{ formatTs(record.clockOut) || record.clockOutManual || '—' }}</span>
-          </div>
-          <div v-if="paidMinutes > 0" class="punch-rec-row" style="opacity:0.5;font-size:12px;">
-            <span class="punch-dot" style="background:transparent;"></span>
-            <span class="punch-rec-label">時數</span>
-            <span class="punch-rec-value">{{ Math.floor(paidMinutes / 60) }}h {{ paidMinutes % 60 }}m</span>
+        <!-- ① 班別選擇（只在今日還未打第一次卡時顯示）-->
+        <div v-if="punchStatus === 'idle'" class="shift-type-selector">
+          <div class="shift-type-label">今日班別</div>
+          <div class="shift-type-toggle">
+            <button
+              class="shift-type-btn"
+              :class="{ active: selectedShiftType === 'single' }"
+              @click="selectedShiftType = 'single'"
+            >單班</button>
+            <button
+              class="shift-type-btn"
+              :class="{ active: selectedShiftType === 'split' }"
+              @click="selectedShiftType = 'split'"
+            >二段班</button>
           </div>
         </div>
 
-        <!-- 大圓形按鈕 -->
+        <!-- ② 打卡紀錄（每段一列）-->
+        <div v-if="segments.length" class="punch-records">
+          <template v-for="(seg, i) in segments" :key="i">
+            <div class="punch-rec-row">
+              <span class="punch-dot punch-dot-in"></span>
+              <span class="punch-rec-label">{{ segments.length > 1 ? `上班${i + 1}` : '上班' }}</span>
+              <span class="punch-rec-value">{{ fmtTs(seg.clockIn) }}</span>
+            </div>
+            <div v-if="seg.clockOut" class="punch-rec-row">
+              <span class="punch-dot punch-dot-out"></span>
+              <span class="punch-rec-label">{{ segments.length > 1 ? `下班${i + 1}` : '下班' }}</span>
+              <span class="punch-rec-value">{{ fmtTs(seg.clockOut) }}</span>
+            </div>
+          </template>
+
+          <!-- 合計時數（完成後顯示）-->
+          <div v-if="session.status === 'done' && session.totalMinutes > 0" class="punch-rec-row punch-rec-total">
+            <span class="punch-dot" style="background:transparent;"></span>
+            <span class="punch-rec-label">合計</span>
+            <span class="punch-rec-value">
+              {{ Math.floor(session.totalMinutes / 60) }}h {{ session.totalMinutes % 60 }}m
+            </span>
+          </div>
+        </div>
+
+        <!-- ③ 狀態標籤 -->
+        <div v-if="session && punchStatus !== 'idle'" class="punch-status-badge" :class="`status-${punchStatus}`">
+          {{ splitShiftStore.getStatusLabel(punchStatus) }}
+        </div>
+
+        <!-- ④ 大圓形打卡按鈕 -->
         <div class="punch-btn-wrap">
+          <!-- 完成狀態 -->
+          <div v-if="punchStatus === 'done'" class="punch-done-state">
+            <div style="font-size:56px;">✅</div>
+            <div class="punch-done-text">今日打卡完成</div>
+          </div>
+
+          <!-- 打卡按鈕 -->
           <button
-            v-if="clockState !== 'done'"
+            v-else
             class="punch-big-btn"
-            :class="clockState === 'idle' ? 'punch-big-btn-in' : 'punch-big-btn-out'"
-            @click="handleClock"
+            :class="btnColorClass"
+            @click="handlePunch"
             :disabled="punching || !canClock"
           >
             <div v-if="punching" class="punch-spinner" style="width:36px;height:36px;border-width:4px;"></div>
             <template v-else>
-              <span style="font-size:32px;">{{ clockState === 'idle' ? '☀️' : '🌙' }}</span>
-              <span class="punch-big-btn-label">{{ clockState === 'idle' ? '上班打卡' : '下班打卡' }}</span>
+              <span style="font-size:32px;">{{ btnIcon }}</span>
+              <span class="punch-big-btn-label">{{ btnLabel }}</span>
             </template>
           </button>
-
-          <div v-else class="punch-done-state">
-            <div style="font-size:56px;">✅</div>
-            <div class="punch-done-text">今日打卡完成</div>
-          </div>
         </div>
 
         <div v-if="!canClock && !punching" class="punch-no-dept">
@@ -118,44 +148,35 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useAuthStore, useSettingsStore, useDepartmentStore, useAttendanceStore } from '../stores/index.js'
+import { useAuthStore, useSettingsStore, useDepartmentStore } from '../stores/index.js'
+import { useSplitShiftStore } from '../stores/splitShift.js'
 
-const authStore = useAuthStore()
-const settingsStore = useSettingsStore()
-const deptStore = useDepartmentStore()
-const attendanceStore = useAttendanceStore()
+const authStore      = useAuthStore()
+const settingsStore  = useSettingsStore()
+const deptStore      = useDepartmentStore()
+const splitShiftStore = useSplitShiftStore()
 
-const ready = ref(false)
-const empNo = ref('')
-const pin = ref('')
+const ready    = ref(false)
+const empNo    = ref('')
+const pin      = ref('')
 const loginError = ref('')
-const loggingIn = ref(false)
-const punching = ref(false)
-const record = ref(null)
-const toasts = ref([])
+const loggingIn  = ref(false)
+const punching   = ref(false)
+const session    = ref(null)
+const segments   = computed(() => splitShiftStore.getSegments(session.value))
+const toasts     = ref([])
 const currentTime = ref('')
+const selectedShiftType = ref('single')   // 首次打卡前的班別選擇
 let timer = null
 
+// ── 基本 computed ─────────────────────────────────────────
 const companyName = computed(() => settingsStore.companyName || '排班系統')
-const uid = computed(() => authStore.user?.uid)
-const department = computed(() => authStore.userProfile?.department || '')
-const canClock = computed(() => !!department.value)
+const uid         = computed(() => authStore.user?.uid)
+const department  = computed(() => authStore.userProfile?.department || '')
+const canClock    = computed(() => !!department.value)
 
 const deptName = computed(() =>
   deptStore.departments.find(d => d.id === department.value)?.name || department.value || '未設定部門'
-)
-
-const clockState = computed(() => {
-  if (!record.value) return 'idle'
-  const ci = record.value.clockIn || record.value.clockInManual
-  const co = record.value.clockOut || record.value.clockOutManual
-  if (ci && co) return 'done'
-  if (ci) return 'clocked_in'
-  return 'idle'
-})
-
-const paidMinutes = computed(() =>
-  attendanceStore.calcPaidMinutes(record.value?.clockIn, record.value?.clockOut, record.value?.breakMinutes)
 )
 
 const todayFormatted = computed(() =>
@@ -165,7 +186,37 @@ const todayFormatted = computed(() =>
   })
 )
 
-function formatTs(ts) { return attendanceStore.formatTs(ts) }
+// ── 狀態機 computed ───────────────────────────────────────
+const punchStatus = computed(() => session.value?.status ?? 'idle')
+
+// 按鈕顏色：clock_in 動作 → 綠色；clock_out 動作 → 琥珀色
+const isClockInAction = computed(() =>
+  punchStatus.value === 'idle' || punchStatus.value === 'break'
+)
+
+const btnColorClass = computed(() =>
+  isClockInAction.value ? 'punch-big-btn-in' : 'punch-big-btn-out'
+)
+
+// 圖示與文字
+const btnIcon = computed(() => {
+  const icons = { idle: '☀️', in_seg1: '🍽️', break: '☀️', in_seg2: '🌙' }
+  return icons[punchStatus.value] ?? '⏱️'
+})
+
+const btnLabel = computed(() =>
+  splitShiftStore.getNextActionLabel(punchStatus.value, session.value?.shiftType ?? selectedShiftType.value)
+  ?? '打卡'
+)
+
+// ── 工具：格式化 Timestamp 或 ISO 字串為 HH:MM ────────────
+function fmtTs(ts) {
+  if (!ts) return '—'
+  const d = ts.toDate ? ts.toDate() : new Date(ts)
+  return d.toLocaleTimeString('zh-TW', {
+    timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false
+  })
+}
 
 function updateTime() {
   currentTime.value = new Date().toLocaleTimeString('zh-TW', {
@@ -173,11 +224,17 @@ function updateTime() {
   })
 }
 
-async function loadRecord() {
+// ── 載入今日 Session ──────────────────────────────────────
+async function loadSession() {
   if (!uid.value || !department.value) return
-  record.value = await attendanceStore.fetchTodayRecord(uid.value, department.value)
+  session.value = await splitShiftStore.fetchSession(uid.value)
+  // 若已有 session，班別選擇器顯示當天選定的類型
+  if (session.value?.shiftType) {
+    selectedShiftType.value = session.value.shiftType
+  }
 }
 
+// ── 登入 ─────────────────────────────────────────────────
 async function handleLogin() {
   if (!empNo.value || !pin.value) return
   loggingIn.value = true
@@ -185,7 +242,7 @@ async function handleLogin() {
   try {
     await authStore.loginByEmpNo(empNo.value.trim(), pin.value)
     await Promise.all([settingsStore.fetchSettings(), deptStore.fetchDepartments()])
-    await loadRecord()
+    await loadSession()
   } catch (e) {
     loginError.value = (e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password')
       ? '員工編號或 PIN 錯誤'
@@ -195,18 +252,27 @@ async function handleLogin() {
   }
 }
 
-async function handleClock() {
+// ── 打卡（狀態機推進）────────────────────────────────────
+async function handlePunch() {
   if (!uid.value || !department.value) return
   punching.value = true
   try {
-    if (clockState.value === 'idle') {
-      await attendanceStore.clockIn(uid.value, authStore.userProfile?.name || '', department.value)
-      showToast('✅ 上班打卡成功', 'success')
-    } else {
-      await attendanceStore.clockOut(uid.value, department.value)
-      showToast('🌙 下班打卡成功', 'success')
+    const updated = await splitShiftStore.punch({
+      uid: uid.value,
+      empName: authStore.userProfile?.name || '',
+      department: department.value,
+      shiftType: session.value?.shiftType ?? selectedShiftType.value,
+    })
+    session.value = updated
+
+    // Toast 訊息依新狀態決定
+    const toastMap = {
+      in_seg1: '✅ 第一段上班打卡成功',
+      break:   '🍽️ 第一段下班，休息去！',
+      in_seg2: '✅ 第二段上班打卡成功',
+      done:    '🌙 打卡完成，辛苦了！',
     }
-    record.value = await attendanceStore.fetchTodayRecord(uid.value, department.value)
+    showToast(toastMap[updated.status] ?? '✅ 打卡成功', 'success')
   } catch (e) {
     showToast('❌ ' + e.message, 'error')
   } finally {
@@ -214,26 +280,30 @@ async function handleClock() {
   }
 }
 
+// ── 登出 ─────────────────────────────────────────────────
 async function handleLogout() {
   await authStore.logout()
-  record.value = null
+  session.value = null
   empNo.value = ''
   pin.value = ''
+  selectedShiftType.value = 'single'
 }
 
+// ── Toast ─────────────────────────────────────────────────
 function showToast(message, type = 'info') {
   const id = Date.now()
   toasts.value.push({ id, message, type })
-  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 3000)
+  setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, 3500)
 }
 
+// ── 生命週期 ──────────────────────────────────────────────
 onMounted(async () => {
   updateTime()
   timer = setInterval(updateTime, 1000)
   await authStore.initAuth()
   if (authStore.user) {
     await Promise.all([settingsStore.fetchSettings(), deptStore.fetchDepartments()])
-    await loadRecord()
+    await loadSession()
   }
   ready.value = true
 })
@@ -253,10 +323,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', sans-serif;
 }
 
-.punch-brand {
-  text-align: center;
-  margin-bottom: 32px;
-}
+.punch-brand { text-align: center; margin-bottom: 32px; }
 .punch-brand-icon { font-size: 40px; margin-bottom: 8px; }
 .punch-brand-name { font-size: 22px; font-weight: 800; color: #1e1b4b; letter-spacing: -0.5px; }
 .punch-brand-sub { font-size: 13px; color: #6b7280; margin-top: 3px; }
@@ -278,31 +345,17 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
 /* Login form */
 .punch-login-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: #111827;
-  margin-bottom: 20px;
-  text-align: center;
+  font-size: 17px; font-weight: 700; color: #111827;
+  margin-bottom: 20px; text-align: center;
 }
 .punch-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 700;
-  color: #6b7280;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  margin-bottom: 7px;
+  display: block; font-size: 12px; font-weight: 700; color: #6b7280;
+  text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 7px;
 }
 .punch-input {
-  width: 100%;
-  background: #f9fafb;
-  border: 1.5px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 12px 16px;
-  color: #111827;
-  font-size: 17px;
-  outline: none;
-  box-sizing: border-box;
+  width: 100%; background: #f9fafb; border: 1.5px solid #e5e7eb;
+  border-radius: 10px; padding: 12px 16px; color: #111827;
+  font-size: 17px; outline: none; box-sizing: border-box;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .punch-input:focus {
@@ -311,26 +364,13 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   background: #fff;
 }
 .punch-input::placeholder { color: #d1d5db; }
-.punch-error {
-  font-size: 13px;
-  color: #ef4444;
-  margin: 6px 0 10px;
-  font-weight: 500;
-}
+.punch-error { font-size: 13px; color: #ef4444; margin: 6px 0 10px; font-weight: 500; }
 .punch-login-btn {
-  width: 100%;
-  padding: 14px;
+  width: 100%; padding: 14px;
   background: linear-gradient(135deg, #6366f1, #4f46e5);
-  color: #fff;
-  border: none;
-  border-radius: 12px;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  color: #fff; border: none; border-radius: 12px;
+  font-size: 16px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
   transition: opacity 0.15s, transform 0.1s;
   margin-top: 18px;
   box-shadow: 0 4px 16px rgba(99,102,241,0.35);
@@ -346,56 +386,92 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .punch-dept { font-size: 13px; color: #6b7280; margin-top: 3px; }
 
 .punch-clock {
-  font-size: 52px;
-  font-weight: 200;
-  color: #111827;
-  text-align: center;
-  letter-spacing: 1px;
+  font-size: 52px; font-weight: 200; color: #111827;
+  text-align: center; letter-spacing: 1px;
   font-variant-numeric: tabular-nums;
-  margin: 16px 0;
-  line-height: 1;
+  margin: 16px 0; line-height: 1;
 }
 
+/* 班別選擇器 */
+.shift-type-selector {
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f9fafb;
+  border: 1px solid #f3f4f6;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.shift-type-label {
+  font-size: 13px; font-weight: 600; color: #6b7280;
+}
+.shift-type-toggle {
+  display: flex; gap: 4px;
+  background: #e5e7eb; border-radius: 8px; padding: 3px;
+}
+.shift-type-btn {
+  padding: 5px 16px; border: none; border-radius: 6px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  background: transparent; color: #6b7280;
+  transition: all 0.15s;
+}
+.shift-type-btn.active {
+  background: #fff;
+  color: #111827;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+}
+
+/* 打卡紀錄 */
 .punch-records {
   background: #f9fafb;
   border: 1px solid #f3f4f6;
   border-radius: 12px;
   padding: 12px 16px;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 .punch-rec-row {
   display: flex; align-items: center; gap: 10px; padding: 4px 0;
 }
-.punch-dot {
-  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
-}
-.punch-dot-in { background: #10B981; }
+.punch-rec-total { opacity: 0.55; font-size: 12px; border-top: 1px solid #e5e7eb; margin-top: 4px; padding-top: 8px; }
+.punch-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.punch-dot-in  { background: #10B981; }
 .punch-dot-out { background: #F59E0B; }
-.punch-rec-label { font-size: 13px; color: #9ca3af; width: 32px; }
-.punch-rec-value {
-  font-size: 16px; font-weight: 700; color: #111827;
-  font-variant-numeric: tabular-nums;
-}
+.punch-rec-label { font-size: 13px; color: #9ca3af; width: 40px; }
+.punch-rec-value { font-size: 16px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
 
+/* 狀態標籤 */
+.punch-status-badge {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 5px 14px;
+  border-radius: 99px;
+  margin-bottom: 16px;
+  display: inline-block;
+  width: 100%;
+  box-sizing: border-box;
+}
+.status-in_seg1 { background: #dcfce7; color: #15803d; }
+.status-break   { background: #fef9c3; color: #a16207; }
+.status-in_seg2 { background: #dcfce7; color: #15803d; }
+.status-done    { background: #f0fdf4; color: #166534; }
+
+/* 大圓形按鈕 */
 .punch-btn-wrap {
   display: flex; justify-content: center; align-items: center;
   min-height: 176px;
 }
-
 .punch-big-btn {
-  width: 168px; height: 168px;
-  border-radius: 50%;
-  border: none;
-  cursor: pointer;
-  display: flex; flex-direction: column;
+  width: 168px; height: 168px; border-radius: 50%; border: none;
+  cursor: pointer; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 10px;
-  transition: transform 0.15s, box-shadow 0.15s;
-  outline: none;
+  transition: transform 0.15s, box-shadow 0.15s; outline: none;
 }
 .punch-big-btn:hover:not(:disabled) { transform: scale(1.04); }
 .punch-big-btn:active:not(:disabled) { transform: scale(0.96); }
 .punch-big-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
 .punch-big-btn-in {
   background: linear-gradient(135deg, #10B981, #059669);
   box-shadow: 0 12px 48px rgba(16,185,129,0.40);
@@ -404,44 +480,47 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   background: linear-gradient(135deg, #F59E0B, #D97706);
   box-shadow: 0 12px 48px rgba(245,158,11,0.40);
 }
-.punch-big-btn-label { font-size: 17px; font-weight: 800; color: #fff; }
+.punch-big-btn-label { font-size: 15px; font-weight: 800; color: #fff; text-align: center; padding: 0 8px; }
 
 .punch-done-state { text-align: center; }
 .punch-done-text { font-size: 18px; font-weight: 700; color: #059669; margin-top: 12px; }
 
 .punch-no-dept {
-  text-align: center; font-size: 12px;
-  color: #9ca3af; margin-top: 10px;
+  text-align: center; font-size: 12px; color: #9ca3af; margin-top: 10px;
 }
 
 .punch-logout-btn {
-  margin-top: 24px;
-  background: transparent;
-  border: 1.5px solid #e5e7eb;
-  border-radius: 10px;
-  color: #9ca3af;
-  font-size: 14px;
-  padding: 9px 24px;
-  cursor: pointer;
-  transition: all 0.15s;
+  margin-top: 24px; background: transparent; border: 1.5px solid #e5e7eb;
+  border-radius: 10px; color: #9ca3af; font-size: 14px;
+  padding: 9px 24px; cursor: pointer; transition: all 0.15s;
 }
-.punch-logout-btn:hover {
-  border-color: #d1d5db;
-  color: #6b7280;
-}
+.punch-logout-btn:hover { border-color: #d1d5db; color: #6b7280; }
 
 /* Spinner */
 .punch-spinner {
-  width: 28px; height: 28px;
-  border: 3px solid rgba(0,0,0,0.1);
-  border-top-color: #6366f1;
-  border-radius: 50%;
+  width: 28px; height: 28px; border: 3px solid rgba(0,0,0,0.1);
+  border-top-color: #6366f1; border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
-.punch-spinner-sm {
-  width: 16px; height: 16px;
-  border-width: 2px;
-  border-top-color: #fff;
-}
+.punch-spinner-sm { width: 16px; height: 16px; border-width: 2px; border-top-color: #fff; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Toast */
+.toast-container {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 8px; z-index: 9999;
+  pointer-events: none; min-width: 260px;
+}
+.toast {
+  padding: 12px 20px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+  animation: slideUp 0.25s ease-out;
+}
+.toast-success { background: #dcfce7; color: #15803d; }
+.toast-error   { background: #fee2e2; color: #b91c1c; }
+.toast-info    { background: #e0f2fe; color: #0369a1; }
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 </style>

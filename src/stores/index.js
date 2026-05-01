@@ -846,8 +846,14 @@ export const usePayrollStore = defineStore('payroll', () => {
 
           if (isParttime) {
             const rec = empAtt?.[dateStr]
-            if (rec && (rec.clockIn || rec.clockInManual)) {
-              actualMinutes += calcMins(rec.clockIn, rec.clockOut, rec.breakMinutes)
+            if (rec) {
+              if (rec.totalMinutes != null && rec.totalMinutes > 0) {
+                // 新格式（二段班）：直接使用計算好的合計分鐘
+                actualMinutes += rec.totalMinutes
+              } else if (rec.clockIn || rec.clockInManual) {
+                // 舊格式：從打卡時間計算
+                actualMinutes += calcMins(rec.clockIn, rec.clockOut, rec.breakMinutes)
+              }
             } else if (empUid) {
               anomalyDays++  // 有帳號但沒打卡 → 異常
             } else {
@@ -1051,3 +1057,6 @@ export const useAttendanceStore = defineStore('attendance', () => {
     fetchMonthlyAttendance, manualEntry
   }
 })
+
+// 二段班模組（獨立 store，從 splitShift.js 匯入）
+export { useSplitShiftStore } from './splitShift.js'

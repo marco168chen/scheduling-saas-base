@@ -73,7 +73,7 @@ service cloud.firestore {
       allow write: if isSupervisor();
     }
 
-    // ── 打卡考勤 ────────────────────────────────────────────
+    // ── 打卡考勤（月份彙整）────────────────────────────────
     // 資料結構：attendances/{dept}_{year}_{month}
     // data map：{ [uid]: { [date]: { clockIn, clockOut, empName, ... } } }
     match /attendances/{docId} {
@@ -93,6 +93,39 @@ service cloud.firestore {
       allow update: if isAuth() &&
         request.resource.data.data.diff(resource.data.data)
           .affectedKeys().hasOnly([request.auth.uid]);
+    }
+
+    // ── 二段班打卡 Session ──────────────────────────────────
+    // 資料結構：punch_sessions/{uid}_{shiftDate}
+    // 每位員工每個班別日一筆文件，記錄完整的打卡節點與狀態
+    match /punch_sessions/{sessionId} {
+      // 主管可完整讀寫（補打卡、異常查核）
+      allow read, write: if isSupervisor();
+
+      // 員工只能讀取與自己 uid 相符的 Session
+      allow read: if isAuth() &&
+        sessionId.matches(request.auth.uid + '_.*');
+
+      // 員工建立自己的 Session（新的一天首次打卡）
+      allow create: if isAuth() &&
+        sessionId.matches(request.auth.uid + '_.*') &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'in_seg1';
+
+      // 員工更新自己的 Session（狀態推進）
+      // 禁止員工修改 uid、empName、shiftDate 等固定欄位
+      allow update: if isAuth() &&
+        sessionId.matches(request.auth.uid + '_.*') &&
+        resource.data.uid == request.auth.uid &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.shiftDate == resource.data.shiftDate &&
+        request.resource.data.department == resource.data.department &&
+        // 禁止員工將 status 倒退或跳過步驟（只允許合法的狀態推進）
+        (
+          (resource.data.status == 'in_seg1' && request.resource.data.status in ['break', 'done']) ||
+          (resource.data.status == 'break'   && request.resource.data.status == 'in_seg2') ||
+          (resource.data.status == 'in_seg2' && request.resource.data.status == 'done')
+        );
     }
 
   }
