@@ -156,14 +156,36 @@
             <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">縮寫</div>
             <input v-model="newShift.shortName" type="text" class="form-control" placeholder="早" style="max-width:64px;" maxlength="2" />
           </div>
-          <div>
-            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">上班時間</div>
-            <input v-model="newShift.startTime" type="time" class="form-control" style="max-width:110px;" />
-          </div>
-          <div>
-            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">下班時間</div>
-            <input v-model="newShift.endTime" type="time" class="form-control" style="max-width:110px;" />
-          </div>
+          <!-- 單班時間 -->
+          <template v-if="!newShift.isSplit">
+            <div>
+              <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">上班時間</div>
+              <input v-model="newShift.startTime" type="time" class="form-control" style="max-width:110px;" />
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">下班時間</div>
+              <input v-model="newShift.endTime" type="time" class="form-control" style="max-width:110px;" />
+            </div>
+          </template>
+          <!-- 二段班時間 -->
+          <template v-else>
+            <div>
+              <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">第一段上班</div>
+              <input v-model="newShift.seg1Start" type="time" class="form-control" style="max-width:110px;" />
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">第一段下班</div>
+              <input v-model="newShift.seg1End" type="time" class="form-control" style="max-width:110px;" />
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">第二段上班</div>
+              <input v-model="newShift.seg2Start" type="time" class="form-control" style="max-width:110px;" />
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">第二段下班</div>
+              <input v-model="newShift.seg2End" type="time" class="form-control" style="max-width:110px;" />
+            </div>
+          </template>
           <div>
             <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">休息(分鐘)</div>
             <input v-model.number="newShift.breakMinutes" type="number" min="0" max="120"
@@ -235,12 +257,28 @@
                   <span v-else>{{ s.shortName }}</span>
                 </td>
                 <td>
-                  <input v-if="editingShiftId === s.id" v-model="editingShift.startTime" type="time" class="form-control" style="max-width:100px;" />
-                  <span v-else style="font-size:12px;">{{ s.startTime || '—' }}</span>
+                  <template v-if="editingShiftId === s.id">
+                    <input v-if="!editingShift.isSplit" v-model="editingShift.startTime" type="time" class="form-control" style="max-width:100px;" />
+                    <div v-else style="display:flex;flex-direction:column;gap:2px;">
+                      <input v-model="editingShift.seg1Start" type="time" class="form-control" style="max-width:100px;" placeholder="段1上班" />
+                      <input v-model="editingShift.seg2Start" type="time" class="form-control" style="max-width:100px;" placeholder="段2上班" />
+                    </div>
+                  </template>
+                  <span v-else style="font-size:12px;">
+                    {{ s.isSplit ? (s.seg1Start || '—') + ' / ' + (s.seg2Start || '—') : (s.startTime || '—') }}
+                  </span>
                 </td>
                 <td>
-                  <input v-if="editingShiftId === s.id" v-model="editingShift.endTime" type="time" class="form-control" style="max-width:100px;" />
-                  <span v-else style="font-size:12px;">{{ s.endTime || '—' }}</span>
+                  <template v-if="editingShiftId === s.id">
+                    <input v-if="!editingShift.isSplit" v-model="editingShift.endTime" type="time" class="form-control" style="max-width:100px;" />
+                    <div v-else style="display:flex;flex-direction:column;gap:2px;">
+                      <input v-model="editingShift.seg1End" type="time" class="form-control" style="max-width:100px;" placeholder="段1下班" />
+                      <input v-model="editingShift.seg2End" type="time" class="form-control" style="max-width:100px;" placeholder="段2下班" />
+                    </div>
+                  </template>
+                  <span v-else style="font-size:12px;">
+                    {{ s.isSplit ? (s.seg1End || '—') + ' / ' + (s.seg2End || '—') : (s.endTime || '—') }}
+                  </span>
                 </td>
                 <td>
                   <input v-if="editingShiftId === s.id" v-model.number="editingShift.breakMinutes" type="number" min="0" class="form-control" style="max-width:68px;" />
@@ -502,18 +540,33 @@ async function handleRemoveDept(d) {
 // ── 班別管理 state ───────────────────────────────────────
 const defaultNewShift = () => ({
   name: '', shortName: '', color: '#1565C0', bgColor: '#E3F2FD',
-  timeRange: '', startTime: '', endTime: '', breakMinutes: 60, isSplit: false
+  timeRange: '', startTime: '', endTime: '', breakMinutes: 60,
+  isSplit: false, seg1Start: '', seg1End: '', seg2Start: '', seg2End: ''
 })
 const newShift        = ref(defaultNewShift())
 const editingShiftId  = ref(null)
 const editingShift    = ref({})
 
+function calcSegMin(a, b) {
+  if (!a || !b) return 0
+  const [ah, am] = a.split(':').map(Number)
+  const [bh, bm] = b.split(':').map(Number)
+  let min = (bh * 60 + bm) - (ah * 60 + am)
+  if (min <= 0) min += 24 * 60
+  return min
+}
+
 function calcPaidHours(s) {
+  if (s.isSplit) {
+    if (!s.seg1Start || !s.seg1End || !s.seg2Start || !s.seg2End) return '—'
+    const total = Math.max(0, calcSegMin(s.seg1Start, s.seg1End) + calcSegMin(s.seg2Start, s.seg2End) - (s.breakMinutes ?? 0))
+    return Math.round(total * 10 / 60) / 10
+  }
   if (!s.startTime || !s.endTime) return '—'
   const [sh, sm] = s.startTime.split(':').map(Number)
   const [eh, em] = s.endTime.split(':').map(Number)
   let totalMin = (eh * 60 + em) - (sh * 60 + sm)
-  if (totalMin <= 0) totalMin += 24 * 60 // 跨午夜
+  if (totalMin <= 0) totalMin += 24 * 60
   const paid = Math.max(0, (totalMin - (s.breakMinutes ?? 0)) / 60)
   return Math.round(paid * 10) / 10
 }
@@ -528,12 +581,21 @@ function startEditShift(s) {
     endTime: s.endTime || '',
     breakMinutes: s.breakMinutes ?? 60,
     isSplit: s.isSplit ?? false,
+    seg1Start: s.seg1Start || '',
+    seg1End:   s.seg1End   || '',
+    seg2Start: s.seg2Start || '',
+    seg2End:   s.seg2End   || '',
   }
 }
 async function handleAddShift() {
   if (!newShift.value.name.trim()) return
   try {
-    await shiftStore.addShift({ ...newShift.value, paidHours: calcPaidHours(newShift.value) })
+    const payload = { ...newShift.value, paidHours: calcPaidHours(newShift.value) }
+    if (payload.isSplit) {
+      payload.startTime = payload.seg1Start
+      payload.endTime   = payload.seg2End
+    }
+    await shiftStore.addShift(payload)
     newShift.value = defaultNewShift()
     showToast('✅ 班別已新增', 'success')
   } catch (e) {
@@ -545,9 +607,10 @@ async function handleSaveShift(id) {
     showToast('請輸入班別名稱', 'warning'); return
   }
   try {
-    const payload = {
-      ...editingShift.value,
-      paidHours: calcPaidHours(editingShift.value)
+    const payload = { ...editingShift.value, paidHours: calcPaidHours(editingShift.value) }
+    if (payload.isSplit) {
+      payload.startTime = payload.seg1Start
+      payload.endTime   = payload.seg2End
     }
     await shiftStore.updateShift(id, payload)
     editingShiftId.value = null

@@ -15,6 +15,20 @@
         </div>
         <button class="btn btn-secondary btn-sm" @click="goToToday">今天</button>
 
+        <!-- View toggle -->
+        <div class="view-toggle">
+          <button
+            :class="['view-toggle-btn', { active: viewMode === 'grid' }]"
+            @click="viewMode = 'grid'"
+            title="格狀排班表"
+          >☰ 格狀</button>
+          <button
+            :class="['view-toggle-btn', { active: viewMode === 'timeline' }]"
+            @click="viewMode = 'timeline'"
+            title="時間軸視圖"
+          >⏱ 時間軸</button>
+        </div>
+
         <!-- Export -->
         <button class="btn btn-success btn-sm no-print" @click="handleExport">
           📥 匯出 Excel
@@ -93,8 +107,8 @@
       <div class="spinner"></div> <span>載入排班資料中...</span>
     </div>
 
-    <!-- 排班塗抹模式工具列 (主管限定) -->
-    <div v-if="authStore.isSupervisor && !loading" class="paint-toolbar card" style="margin-bottom: 12px;">
+    <!-- 排班塗抹模式工具列 (主管限定，格狀模式專用) -->
+    <div v-if="authStore.isSupervisor && !loading && viewMode === 'grid'" class="paint-toolbar card" style="margin-bottom: 12px;">
       <button :class="['paint-mode-btn', { active: schedPaintMode }]" @click="toggleSchedPaintMode">
         {{ schedPaintMode ? '🖌 塗抹中（排班）' : '🖌 塗抹模式（排班）' }}
       </button>
@@ -115,7 +129,7 @@
 
     <!-- Schedule Grid -->
     <div v-else-if="loading" style="display:none;"></div>
-    <div v-if="!loading" class="schedule-wrapper card" style="padding: 0;">
+    <div v-if="!loading && viewMode === 'grid'" class="schedule-wrapper card" style="padding: 0;">
       <div
         class="schedule-grid-container"
         :class="{ 'is-painting': schedPaintMode && authStore.isSupervisor }"
@@ -255,6 +269,17 @@
           </tbody>
         </table>
       </div>
+    </div>
+
+    <!-- Timeline View -->
+    <div v-if="!loading && viewMode === 'timeline'" class="card" style="padding:0;margin-bottom:16px;">
+      <ScheduleTimeline
+        :employees="employees"
+        :is-supervisor="authStore.isSupervisor"
+        :current-year="currentYear"
+        :current-month="currentMonth"
+        @shift-change="onShiftChange"
+      />
     </div>
 
     <!-- 清掃區域分配 -->
@@ -436,6 +461,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore, useScheduleStore, useEmployeeStore, useHolidayStore, useCleaningAreaStore, useDepartmentStore, useSettingsStore, useShiftStore } from '../stores/index.js'
+import ScheduleTimeline from '../components/ScheduleTimeline.vue'
 import { validateSchedule } from '../utils/scheduleRules.js'
 import { formatDate, toROCYear, WEEKDAY_NAMES, ROC_HOLIDAYS_2026, buildHolidayMap } from '../utils/holidays.js'
 import { exportScheduleToExcel, exportAttendanceToExcel } from '../utils/excelExport.js'
@@ -455,6 +481,7 @@ const currentMonth = ref(now.getMonth() + 1)
 const currentDept = ref('')
 const saving = ref(false)
 const toasts = ref([])
+const viewMode = ref('grid')  // 'grid' | 'timeline'
 const cleaningPanelOpen = ref(true)
 const announcePanelOpen = ref(true)
 
@@ -878,6 +905,31 @@ onUnmounted(() => {
   font-weight: 600;
   min-width: 80px;
   text-align: center;
+}
+
+.view-toggle {
+  display: flex;
+  background: var(--bg-input, #f3f4f6);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+.view-toggle-btn {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text-muted, #6b7280);
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.view-toggle-btn.active {
+  background: #fff;
+  color: #111827;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.12);
 }
 
 .schedule-wrapper {
