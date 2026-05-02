@@ -4,7 +4,7 @@
     <div class="page-header" style="flex-wrap:wrap;gap:12px;">
       <div>
         <div class="page-title">📖 使用說明</div>
-        <div class="page-subtitle">系統操作手冊・版本 1.0</div>
+        <div class="page-subtitle">系統操作手冊・版本 1.4</div>
       </div>
       <button class="btn btn-secondary" onclick="window.print()">🖨️ 列印 / 另存 PDF</button>
     </div>
@@ -16,7 +16,9 @@
         <a href="#section-punch" class="toc-item">📱 員工打卡</a>
         <a href="#section-employee" class="toc-item">👥 員工管理</a>
         <a href="#section-schedule" class="toc-item">📋 排班管理</a>
-        <a href="#section-attendance" class="toc-item">📊 考勤紀錄</a>
+        <a href="#section-split" class="toc-item">⏱ 二段班打卡</a>
+        <a href="#section-timeline" class="toc-item">📊 時間軸視圖</a>
+        <a href="#section-attendance" class="toc-item">📋 考勤紀錄</a>
         <a href="#section-payroll" class="toc-item">💰 薪資計算</a>
         <a href="#section-settings" class="toc-item">⚙️ 系統設定</a>
       </div>
@@ -145,6 +147,59 @@
       </ul>
     </section>
 
+    <!-- ── 二段班打卡 ── -->
+    <section id="section-split" class="help-section">
+      <div class="section-title">⏱ 二段班打卡（兩頭班）</div>
+
+      <div class="help-highlight">
+        適用加油站、餐飲業等「上午一段、下午一段」的排班型態，一天有 4 個打卡節點（上1、下1、上2、下2）。
+      </div>
+
+      <div class="help-subtitle">設定班別為二段班</div>
+      <div class="help-step-list">
+        <div class="help-step"><div class="step-num">1</div><div>前往「系統設定 → 班別管理」，新增班別時勾選「二段班」</div></div>
+        <div class="help-step"><div class="step-num">2</div><div>填入第一段上/下班時間（例：10:00 / 14:00）以及第二段上/下班時間（例：17:00 / 21:00）</div></div>
+        <div class="help-step"><div class="step-num">3</div><div>計薪時數由系統自動計算（兩段時間加總）</div></div>
+      </div>
+
+      <div class="help-subtitle" style="margin-top:16px;">員工打卡流程</div>
+      <ul class="help-list">
+        <li>今日第一次打卡時，系統會自動依排班帶入班別（若有排班資料），不須員工手動選擇</li>
+        <li>未排班時，員工自行選擇「單班」或「二段班」後再打卡</li>
+        <li>打卡順序：<strong>上班1 → 下班1（休息）→ 上班2 → 下班2</strong>，狀態依序推進，不可跳過</li>
+        <li>同一員工 3 分鐘內重複打卡會顯示倒數提示，防止誤按</li>
+      </ul>
+
+      <div class="help-note">
+        ⚠️ 凌晨 00:00–05:59 的打卡，系統自動歸屬至前一個工作日，不會開新記錄。
+      </div>
+    </section>
+
+    <!-- ── 時間軸視圖 ── -->
+    <section id="section-timeline" class="help-section">
+      <div class="section-title">📊 時間軸視圖（甘特圖）</div>
+
+      <div class="help-highlight">
+        排班管理頁提供兩種視圖切換：<strong>格狀排班表</strong>（月曆模式）與<strong>時間軸視圖</strong>（甘特圖模式），右上角可隨時切換。
+      </div>
+
+      <div class="help-subtitle">時間軸視圖特色</div>
+      <ul class="help-list">
+        <li><strong>直覺的空班辨識：</strong>二段班在時間軸上自然顯示為兩個獨立色塊，中間留白一眼可見是否有空缺</li>
+        <li><strong>人力密度條：</strong>底部橫條圖自動計算每半小時有幾人在班，空白時段立即察覺「鬧空城」</li>
+        <li><strong>單日檢視：</strong>上方可切換日期（上一天 / 下一天 / 今天），聚焦當日排班</li>
+        <li><strong>主管直接修改：</strong>點擊任何員工列可指派或更改班別，即時生效</li>
+      </ul>
+
+      <div class="help-subtitle" style="margin-top:16px;">調整時間軸顯示範圍</div>
+      <ul class="help-list">
+        <li>前往「系統設定 → 時間軸視圖 — 顯示範圍」設定起始與結束小時</li>
+        <li>預設 06:00 → 06:00（顯示完整 24 小時），適合全天候營業</li>
+        <li>非 24 小時業者（如餐廳）可設為 10:00 → 22:00，時間軸只顯示這段區間，避免大量空白</li>
+        <li>起始與結束相同 = 完整 24 小時；結束小於起始 = 自動視為次日（例：22:00 → 06:00 = 大夜班範圍）</li>
+      </ul>
+    </section>
+
     <!-- ── 考勤紀錄 ── -->
     <section id="section-attendance" class="help-section">
       <div class="section-title">📊 考勤紀錄</div>
@@ -189,11 +244,15 @@
         </div>
         <div class="help-card">
           <div class="help-card-title">班別管理</div>
-          <div class="help-card-body">自訂班別名稱、顏色、時間與計薪時數。班別設定完成後才能在排班表中選用。</div>
+          <div class="help-card-body">自訂班別名稱、顏色、時間與計薪時數。可勾選「二段班」讓班別擁有兩段獨立時間，時間軸視圖會自動顯示兩個色塊。</div>
         </div>
         <div class="help-card">
           <div class="help-card-title">員工編號設定</div>
           <div class="help-card-body">可選擇開啟前綴字母（如 A0001、B0002），或使用純數字流水號（0001、0002）。</div>
+        </div>
+        <div class="help-card">
+          <div class="help-card-title">時間軸顯示範圍</div>
+          <div class="help-card-body">設定時間軸視圖的起始與結束小時。24 小時業者保持預設（06:00→06:00），非全天業者可縮短至實際營業時段，例如 10:00→22:00。</div>
         </div>
       </div>
     </section>

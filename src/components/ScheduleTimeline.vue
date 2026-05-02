@@ -7,6 +7,7 @@
       <span class="tl-date-label">{{ selectedDateLabel }}</span>
       <button class="btn btn-secondary btn-sm" @click="shiftDay(1)">下一天 ›</button>
       <button class="btn btn-secondary btn-sm" @click="goToday" style="margin-left:4px;">今天</button>
+      <span class="tl-range-label">{{ tlStartLabel }} – {{ tlEndLabel }}</span>
       <span class="tl-day-count">共 {{ workingCount }} 人上班</span>
     </div>
 
@@ -135,7 +136,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useScheduleStore, useShiftStore } from '../stores/index.js'
+import { useScheduleStore, useShiftStore, useSettingsStore } from '../stores/index.js'
 import { formatDate } from '../utils/holidays.js'
 
 const props = defineProps({
@@ -147,13 +148,35 @@ const props = defineProps({
 
 const emit = defineEmits(['shift-change'])
 
-const scheduleStore = useScheduleStore()
-const shiftStore    = useShiftStore()
+const scheduleStore  = useScheduleStore()
+const shiftStore     = useShiftStore()
+const settingsStore  = useSettingsStore()
 
-// ── 時間軸常數 ────────────────────────────────────────────
-const TL_START_MIN  = 6 * 60   // 06:00 = 360 分鐘
-const TL_SPAN_MIN   = 24 * 60  // 1440 分鐘（整天）
-const DENSITY_STEPS = 48       // 每 30 分鐘一格
+// ── 時間軸範圍（從系統設定讀取）─────────────────────────
+const DENSITY_STEPS = 48  // 每 30 分鐘一格
+
+const TL_START_MIN = computed(() => (settingsStore.timelineStartHour ?? 6) * 60)
+
+const TL_SPAN_MIN = computed(() => {
+  const startH = settingsStore.timelineStartHour ?? 6
+  const endH   = settingsStore.timelineEndHour   ?? 6
+  if (endH === startH) return 24 * 60  // 相同 = 完整 24 小時
+  const span = endH > startH ? endH - startH : endH + 24 - startH
+  return span * 60
+})
+
+const tlStartLabel = computed(() => `${String(settingsStore.timelineStartHour ?? 6).padStart(2,'0')}:00`)
+const tlEndLabel = computed(() => {
+  const endH = settingsStore.timelineEndHour ?? 6
+  const startH = settingsStore.timelineStartHour ?? 6
+  if (endH === startH) {
+    // 次日同時刻
+    const h = (endH + 24) % 24
+    return `${String(h).padStart(2,'0')}:00（次日）`
+  }
+  if (endH < startH) return `${String(endH).padStart(2,'0')}:00（次日）`
+  return `${String(endH).padStart(2,'0')}:00`
+})
 
 // ── 選定日期 ──────────────────────────────────────────────
 const now = new Date()
@@ -202,24 +225,28 @@ function minToTimeStr(min) {
 }
 
 function timeToPercent(timeStr) {
-  let min = timeStrToMin(timeStr) - TL_START_MIN
+  let min = timeStrToMin(timeStr) - TL_START_MIN.value
   if (min < 0) min += 1440
-  return (min / TL_SPAN_MIN) * 100
+  return (min / TL_SPAN_MIN.value) * 100
 }
 
 function durationPercent(startStr, endStr) {
   let dur = timeStrToMin(endStr) - timeStrToMin(startStr)
   if (dur <= 0) dur += 1440
-  return (dur / TL_SPAN_MIN) * 100
+  return (dur / TL_SPAN_MIN.value) * 100
 }
 
 // ── 時間軸刻度標籤 ────────────────────────────────────────
 const timeAxisLabels = computed(() => {
   const labels = []
-  for (let i = 0; i <= 24; i += 2) {
-    const hour = (i + 6) % 24
+  const startH  = settingsStore.timelineStartHour ?? 6
+  const spanMin = TL_SPAN_MIN.value
+  const spanH   = spanMin / 60
+  const step    = spanH <= 12 ? 1 : 2  // 短時段每1小時一格，長時段每2小時
+  for (let i = 0; i <= spanH; i += step) {
+    const hour = (startH + i) % 24
     labels.push({
-      pct: (i / 24) * 100,
+      pct:  (i / spanH) * 100,
       text: `${String(hour).padStart(2, '0')}:00`,
     })
   }
@@ -319,14 +346,13 @@ const densitySegments = computed(() => {
   })
 
   return counts.map((count, idx) => {
-    const midMin = TL_START_MIN + ((idx + 0.5) / DENSITY_STEPS) * TL_SPAN_MIN
     return {
       idx,
       left:      (idx / DENSITY_STEPS) * 100,
       width:     100 / DENSITY_STEPS,
       count,
       heightPct: (count / maxPeople) * 100,
-      timeLabel: minToTimeStr(midMin),
+      timeLabel: minToTimeStr(TL_START_MIN.value + ((idx + 0.5) / DENSITY_STEPS) * TL_SPAN_MIN.value),
     }
   })
 })
@@ -380,6 +406,14 @@ function saveEdit() {
   font-size: 15px;
   min-width: 140px;
   text-align: center;
+}
+.tl-range-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 12px;
 }
 .tl-day-count {
   margin-left: auto;

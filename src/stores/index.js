@@ -664,11 +664,13 @@ export const useShiftStore = defineStore('shifts', () => {
 // Settings Store（公司名稱等系統設定）
 // ════════════════════════════════════════════════════════
 export const useSettingsStore = defineStore('settings', () => {
-  const companyName = ref('我的公司')
-  const compensatoryEnabled = ref(false)
-  const minDutyStaff = ref(0)
-  const empNoPrefixEnabled = ref(false)
-  const empNoPrefix = ref('A')
+  const companyName          = ref('我的公司')
+  const compensatoryEnabled  = ref(false)
+  const minDutyStaff         = ref(0)
+  const empNoPrefixEnabled   = ref(false)
+  const empNoPrefix          = ref('A')
+  const timelineStartHour    = ref(6)   // 時間軸起始小時（0-23），預設 06:00
+  const timelineEndHour      = ref(6)   // 時間軸結束小時（0-23），與起始相同 = 24h 整天
   const loading = ref(false)
 
   async function fetchSettings() {
@@ -681,15 +683,19 @@ export const useSettingsStore = defineStore('settings', () => {
         if (saved?.minDutyStaff !== undefined) minDutyStaff.value = saved.minDutyStaff
         if (saved?.empNoPrefixEnabled !== undefined) empNoPrefixEnabled.value = saved.empNoPrefixEnabled
         if (saved?.empNoPrefix !== undefined) empNoPrefix.value = saved.empNoPrefix
+        if (saved?.timelineStartHour !== undefined) timelineStartHour.value = saved.timelineStartHour
+        if (saved?.timelineEndHour   !== undefined) timelineEndHour.value   = saved.timelineEndHour
       } else {
         const docSnap = await getDoc(doc(db, 'settings', 'general'))
         if (docSnap.exists()) {
           const d = docSnap.data()
-          companyName.value = d.companyName || '我的公司'
+          companyName.value         = d.companyName || '我的公司'
           compensatoryEnabled.value = d.compensatoryEnabled ?? false
-          minDutyStaff.value = d.minDutyStaff ?? 0
-          empNoPrefixEnabled.value = d.empNoPrefixEnabled ?? false
-          empNoPrefix.value = d.empNoPrefix ?? 'A'
+          minDutyStaff.value        = d.minDutyStaff ?? 0
+          empNoPrefixEnabled.value  = d.empNoPrefixEnabled ?? false
+          empNoPrefix.value         = d.empNoPrefix ?? 'A'
+          timelineStartHour.value   = d.timelineStartHour ?? 6
+          timelineEndHour.value     = d.timelineEndHour   ?? 6
         }
       }
     } catch (e) {
@@ -699,15 +705,20 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function saveSettings({ companyName: name, compensatoryEnabled: comp, minDutyStaff: minStaff, empNoPrefixEnabled: prefixEnabled, empNoPrefix: prefix }) {
-    companyName.value = name.trim()
+  async function saveSettings({ companyName: name, compensatoryEnabled: comp, minDutyStaff: minStaff,
+    empNoPrefixEnabled: prefixEnabled, empNoPrefix: prefix,
+    timelineStartHour: tlStart, timelineEndHour: tlEnd }) {
+    companyName.value         = name.trim()
     compensatoryEnabled.value = comp
-    minDutyStaff.value = minStaff ?? 0
-    empNoPrefixEnabled.value = prefixEnabled ?? false
-    empNoPrefix.value = prefix ?? 'A'
+    minDutyStaff.value        = minStaff ?? 0
+    empNoPrefixEnabled.value  = prefixEnabled ?? false
+    empNoPrefix.value         = prefix ?? 'A'
+    timelineStartHour.value   = tlStart ?? 6
+    timelineEndHour.value     = tlEnd   ?? 6
     const data = {
       companyName: name.trim(), compensatoryEnabled: comp, minDutyStaff: minStaff ?? 0,
       empNoPrefixEnabled: prefixEnabled ?? false, empNoPrefix: prefix ?? 'A',
+      timelineStartHour: tlStart ?? 6, timelineEndHour: tlEnd ?? 6,
     }
     if (isDemoMode()) {
       lsSet('settings_general', data)
@@ -716,7 +727,11 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  return { companyName, compensatoryEnabled, minDutyStaff, empNoPrefixEnabled, empNoPrefix, loading, fetchSettings, saveSettings }
+  return {
+    companyName, compensatoryEnabled, minDutyStaff, empNoPrefixEnabled, empNoPrefix,
+    timelineStartHour, timelineEndHour,
+    loading, fetchSettings, saveSettings,
+  }
 })
 
 // ════════════════════════════════════════════════════════

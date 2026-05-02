@@ -365,6 +365,29 @@
           </div>
           <div v-else style="font-size:12px;color:var(--text-muted);">純4碼流水號：<strong>0001</strong>、<strong>0002</strong>...</div>
         </div>
+        <div class="form-group" style="margin-top:16px;">
+          <label class="form-label">時間軸視圖 — 顯示範圍</label>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:13px;color:var(--text-muted);">起始</span>
+              <select v-model.number="configForm.timelineStartHour" class="form-control" style="max-width:100px;">
+                <option v-for="h in 24" :key="h-1" :value="h-1">{{ String(h-1).padStart(2,'0') }}:00</option>
+              </select>
+            </div>
+            <span style="color:var(--text-muted);">→</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:13px;color:var(--text-muted);">結束</span>
+              <select v-model.number="configForm.timelineEndHour" class="form-control" style="max-width:100px;">
+                <option v-for="h in 24" :key="h-1" :value="h-1">{{ String(h-1).padStart(2,'0') }}:00</option>
+              </select>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">
+            結束與起始相同 = 顯示完整 24 小時（適合 24 小時營業）。
+            例：餐廳設 10:00 → 22:00，時間軸只顯示這段範圍。
+          </div>
+        </div>
+
         <div style="margin-top:20px;">
           <button class="btn btn-primary" @click="handleSaveConfig" :disabled="savingConfig">
             <span v-if="savingConfig" class="spinner" style="width:12px;height:12px;"></span>
@@ -630,7 +653,7 @@ async function handleRemoveShift(s) {
 }
 
 // ── 系統設定 state ───────────────────────────────────────
-const configForm  = ref({ companyName: '', compensatoryEnabled: false, minDutyStaff: 0, empNoPrefixEnabled: false, empNoPrefix: 'A' })
+const configForm  = ref({ companyName: '', compensatoryEnabled: false, minDutyStaff: 0, empNoPrefixEnabled: false, empNoPrefix: 'A', timelineStartHour: 6, timelineEndHour: 6 })
 const savingConfig = ref(false)
 
 async function handleSaveConfig() {
@@ -796,11 +819,13 @@ function showToast(message, type = 'info') {
 
 onMounted(async () => {
   await Promise.all([fetchUsers(), deptStore.fetchDepartments(), settingsStore.fetchSettings(), shiftStore.fetchShifts()])
-  configForm.value.companyName = settingsStore.companyName
+  configForm.value.companyName         = settingsStore.companyName
   configForm.value.compensatoryEnabled = settingsStore.compensatoryEnabled
-  configForm.value.minDutyStaff = settingsStore.minDutyStaff
-  configForm.value.empNoPrefixEnabled = settingsStore.empNoPrefixEnabled
-  configForm.value.empNoPrefix = settingsStore.empNoPrefix
+  configForm.value.minDutyStaff        = settingsStore.minDutyStaff
+  configForm.value.empNoPrefixEnabled  = settingsStore.empNoPrefixEnabled
+  configForm.value.empNoPrefix         = settingsStore.empNoPrefix
+  configForm.value.timelineStartHour   = settingsStore.timelineStartHour ?? 6
+  configForm.value.timelineEndHour     = settingsStore.timelineEndHour   ?? 6
 })
 </script>
 
