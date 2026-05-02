@@ -63,7 +63,14 @@
         <!-- ① 班別選擇（只在今日還未打第一次卡時顯示）-->
         <div v-if="punchStatus === 'idle'" class="shift-type-selector">
           <div class="shift-type-label">今日班別</div>
-          <div class="shift-type-toggle">
+          <!-- 排班自動帶入 -->
+          <div v-if="isShiftAutoDetected" class="shift-detected-info">
+            <span class="shift-detected-badge">{{ selectedShiftType === 'split' ? '二段班' : '單班' }}</span>
+            <span class="shift-detected-name">{{ detectedShiftName }}</span>
+            <span class="shift-detected-hint">（依排班自動帶入）</span>
+          </div>
+          <!-- 手動選擇 -->
+          <div v-else class="shift-type-toggle">
             <button
               class="shift-type-btn"
               :class="{ active: selectedShiftType === 'single' }"
@@ -148,13 +155,16 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useAuthStore, useSettingsStore, useDepartmentStore } from '../stores/index.js'
+import { useAuthStore, useSettingsStore, useDepartmentStore, useScheduleStore, useShiftStore, useEmployeeStore } from '../stores/index.js'
 import { useSplitShiftStore } from '../stores/splitShift.js'
 
-const authStore      = useAuthStore()
-const settingsStore  = useSettingsStore()
-const deptStore      = useDepartmentStore()
+const authStore       = useAuthStore()
+const settingsStore   = useSettingsStore()
+const deptStore       = useDepartmentStore()
 const splitShiftStore = useSplitShiftStore()
+const scheduleStore   = useScheduleStore()
+const shiftStore      = useShiftStore()
+const employeeStore   = useEmployeeStore()
 
 const ready    = ref(false)
 const empNo    = ref('')
@@ -166,7 +176,9 @@ const session    = ref(null)
 const segments   = computed(() => splitShiftStore.getSegments(session.value))
 const toasts     = ref([])
 const currentTime = ref('')
-const selectedShiftType = ref('single')   // 首次打卡前的班別選擇
+const selectedShiftType   = ref('single')  // 首次打卡前的班別選擇
+const detectedShiftName   = ref('')        // 排班系統偵測到的班別名稱
+const isShiftAutoDetected = ref(false)     // 是否已從排班自動帶入
 let timer = null
 
 // ── 基本 computed ─────────────────────────────────────────
@@ -224,13 +236,45 @@ function updateTime() {
   })
 }
 
+// ── 從排班自動偵測今日班別 ────────────────────────────────
+async function loadTodayShift() {
+  if (!uid.value || !department.value) return
+  try {
+    const taipeiNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }))
+    const year  = taipeiNow.getFullYear()
+    const month = taipeiNow.getMonth() + 1
+    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(taipeiNow.getDate()).padStart(2, '0')}`
+
+    await employeeStore.fetchEmployees(department.value)
+    const emp = employeeStore.employees.find(e => e.authUid === uid.value)
+    if (!emp) return
+
+    const rawSchedule = await scheduleStore.fetchScheduleRaw(year, month, department.value)
+    const shiftId = rawSchedule[emp.id]?.[dateStr]
+    if (!shiftId) return
+
+    await shiftStore.fetchShifts()
+    const shift = shiftStore.getShift(shiftId)
+    if (!shift || shift.isSystem) return  // 休假/請假不自動帶入
+
+    detectedShiftName.value   = shift.name
+    selectedShiftType.value   = shift.isSplit ? 'split' : 'single'
+    isShiftAutoDetected.value = true
+  } catch (e) {
+    console.error('載入排班班別失敗', e)
+  }
+}
+
 // ── 載入今日 Session ──────────────────────────────────────
 async function loadSession() {
   if (!uid.value || !department.value) return
   session.value = await splitShiftStore.fetchSession(uid.value)
-  // 若已有 session，班別選擇器顯示當天選定的類型
   if (session.value?.shiftType) {
-    selectedShiftType.value = session.value.shiftType
+    // 已打過第一卡，直接顯示當天選定的班別，不再查排班
+    selectedShiftType.value   = session.value.shiftType
+    isShiftAutoDetected.value = false
+  } else {
+    await loadTodayShift()
   }
 }
 
@@ -286,7 +330,9 @@ async function handleLogout() {
   session.value = null
   empNo.value = ''
   pin.value = ''
-  selectedShiftType.value = 'single'
+  selectedShiftType.value   = 'single'
+  detectedShiftName.value   = ''
+  isShiftAutoDetected.value = false
 }
 
 // ── Toast ─────────────────────────────────────────────────
@@ -420,6 +466,21 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   background: #fff;
   color: #111827;
   box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+}
+.shift-detected-info {
+  display: flex; align-items: center; gap: 6px;
+}
+.shift-detected-badge {
+  background: rgba(139,92,246,0.15); color: #7c3aed;
+  border: 1px solid rgba(139,92,246,0.3);
+  border-radius: 6px; padding: 3px 10px;
+  font-size: 12px; font-weight: 700;
+}
+.shift-detected-name {
+  font-size: 13px; font-weight: 600; color: #111827;
+}
+.shift-detected-hint {
+  font-size: 11px; color: #9ca3af;
 }
 
 /* 打卡紀錄 */

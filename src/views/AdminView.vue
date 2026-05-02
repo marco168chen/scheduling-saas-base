@@ -175,6 +175,13 @@
               style="max-width:80px;background:var(--bg-input);color:var(--text-muted);" title="自動計算" />
           </div>
           <div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">班型</div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;height:36px;">
+              <input type="checkbox" v-model="newShift.isSplit" style="width:15px;height:15px;" />
+              <span style="font-size:12px;white-space:nowrap;">二段班</span>
+            </label>
+          </div>
+          <div>
             <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">文字/背景色</div>
             <div style="display:flex;gap:4px;">
               <input v-model="newShift.color" type="color" class="form-control" style="width:40px;height:36px;padding:2px;" />
@@ -196,6 +203,7 @@
                 <th style="width:90px;">下班</th>
                 <th style="width:80px;">休息(分)</th>
                 <th style="width:72px;">計薪時數</th>
+                <th style="width:60px;">班型</th>
                 <th style="width:72px;">狀態</th>
                 <th style="width:120px;">操作</th>
               </tr>
@@ -209,7 +217,7 @@
                 <td><span class="badge" :style="`background:${s.bgColor};color:${s.color};border-color:${s.color}33;`">{{ s.shortName }}</span></td>
                 <td>{{ s.name }}</td>
                 <td>{{ s.shortName }}</td>
-                <td style="color:var(--text-muted);font-size:12px;" colspan="4">系統預設（不可修改）</td>
+                <td style="color:var(--text-muted);font-size:12px;" colspan="5">系統預設（不可修改）</td>
                 <td><span class="badge" style="background:rgba(16,185,129,0.15);color:#6ee7b7;border-color:rgba(16,185,129,0.3);">啟用</span></td>
                 <td style="color:var(--text-muted);font-size:12px;">—</td>
               </tr>
@@ -241,6 +249,14 @@
                 <td style="font-size:12px;text-align:center;">
                   <span v-if="editingShiftId === s.id" style="color:var(--primary);font-weight:600;">{{ calcPaidHours(editingShift) }}h</span>
                   <span v-else>{{ s.paidHours != null ? s.paidHours + 'h' : '—' }}</span>
+                </td>
+                <td style="text-align:center;">
+                  <label v-if="editingShiftId === s.id" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+                    <input type="checkbox" v-model="editingShift.isSplit" style="width:14px;height:14px;" />
+                    <span style="font-size:11px;">二段</span>
+                  </label>
+                  <span v-else-if="s.isSplit" class="badge" style="background:rgba(139,92,246,0.15);color:#c4b5fd;border-color:rgba(139,92,246,0.3);font-size:11px;">二段</span>
+                  <span v-else style="color:var(--text-muted);font-size:11px;">單班</span>
                 </td>
                 <td>
                   <span class="badge" :style="s.active !== false
@@ -486,7 +502,7 @@ async function handleRemoveDept(d) {
 // ── 班別管理 state ───────────────────────────────────────
 const defaultNewShift = () => ({
   name: '', shortName: '', color: '#1565C0', bgColor: '#E3F2FD',
-  timeRange: '', startTime: '', endTime: '', breakMinutes: 60
+  timeRange: '', startTime: '', endTime: '', breakMinutes: 60, isSplit: false
 })
 const newShift        = ref(defaultNewShift())
 const editingShiftId  = ref(null)
@@ -511,6 +527,7 @@ function startEditShift(s) {
     startTime: s.startTime || '',
     endTime: s.endTime || '',
     breakMinutes: s.breakMinutes ?? 60,
+    isSplit: s.isSplit ?? false,
   }
 }
 async function handleAddShift() {
